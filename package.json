@@ -1,0 +1,51 @@
+{
+  "name": "@latentsignal/huddle",
+  "version": "0.1.0",
+  "description": "Start and steer a local team of coding agents: a Council to compare ideas or a Swarm to build together",
+  "homepage": "https://github.com/latentsignal-org/huddle#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/latentsignal-org/huddle.git"
+  },
+  "bugs": {
+    "url": "https://github.com/latentsignal-org/huddle/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "bin": {
+    "huddle": "bin/huddle.mjs"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "schemas/",
+    "skills/",
+    "templates/",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:delivery": "node test/delivery/run.mjs",
+    "notices": "node scripts/notices.mjs"
+  },
+  "keywords": [
+    "coding-agents",
+    "multi-agent",
+    "git-worktree",
+    "vercel-board",
+    "claude-code",
+    "codex"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@clack/prompts": "1.9.0",
+    "@vercel/board": "0.87.1"
+  },
+  "bundleDependencies": [
+    "@clack/prompts",
+    "@vercel/board"
+  ]
+}

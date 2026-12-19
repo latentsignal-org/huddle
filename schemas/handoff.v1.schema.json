@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "agent",
+    "phase",
+    "commit_sha",
+    "branch",
+    "files_changed",
+    "checks_passed",
+    "summary"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "description": "Vercel Board task ID (e.g. '31') or 'integration' for rolling lead syncs."
+    },
+    "agent": {
+      "type": "string",
+      "description": "Agent profile name (e.g. 'codex', 'claude', 'gemini-lead')."
+    },
+    "phase": {
+      "type": "string",
+      "enum": ["brainstorm", "contract", "impl", "review", "fix", "integration", "docs"],
+      "description": "Workflow phase."
+    },
+    "commit_sha": {
+      "type": "string",
+      "description": "Local Git commit SHA (or 'none' for read-only brainstorm/review)."
+    },
+    "branch": {
+      "type": "string",
+      "description": "Local branch name containing commit_sha."
+    },
+    "files_changed": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Paths touched in commit_sha (empty for read-only reviews)."
+    },
+    "checks_passed": {
+      "type": "boolean",
+      "description": "Whether all required verification commands passed."
+    },
+    "verification_commands": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Reproducible commands executed to verify this handoff."
+    },
+    "metrics_summary": {
+      "type": "string",
+      "description": "Optional measured benchmark or test count summary."
+    },
+    "integrated_sha": {
+      "type": "string",
+      "description": "Optional rolling INTEGRATED_SHA on the lead branch."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise summary of what landed or review verdict."
+    }
+  }
+}

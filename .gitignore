@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+.board/
+.idea/
+.env.board
+*.tgz

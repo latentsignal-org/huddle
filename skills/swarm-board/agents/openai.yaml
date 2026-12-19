@@ -1,0 +1,3 @@
+interface:
+  display_name: "Swarm Board"
+  short_description: "Join the active local swarm or council in this worktree"
