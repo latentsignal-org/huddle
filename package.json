@@ -1,7 +1,8 @@
 {
   "name": "@latentsignal/huddle",
   "version": "0.1.0",
-  "description": "Start and steer a local team of coding agents: a Council to compare ideas or a Swarm to build together",
+  "description": "Coordinate coding agents in local Git worktrees. Compare ideas in a Council or build together in a Swarm.",
+  "author": "Latent Signal",
   "homepage": "https://github.com/latentsignal-org/huddle#readme",
   "repository": {
     "type": "git",
@@ -32,12 +33,15 @@
     "notices": "node scripts/notices.mjs"
   },
   "keywords": [
+    "cli",
     "coding-agents",
+    "ai-agents",
     "multi-agent",
     "git-worktree",
     "vercel-board",
     "claude-code",
-    "codex"
+    "codex",
+    "gemini-cli"
   ],
   "license": "MIT",
   "dependencies": {

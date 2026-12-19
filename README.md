@@ -1,160 +1,115 @@
 # Huddle
 
-Start a local team of coding agents in one project, ask it to compare approaches or to build something, and come back tomorrow without repeating setup.
-
-Huddle prepares the project: a Git worktree for each agent, a local message board they share, and one instruction to give each agent session. You open the sessions yourself, in whichever agent apps you use. Huddle never starts a model.
-
-| Mode | Use it to | Who does what |
-| --- | --- | --- |
-| **Council** | Compare ideas | Members answer a question on their own, then review each other. A facilitator runs the round and does not vote. |
-| **Swarm** | Build together | A lead splits the goal into tasks. Workers claim them and hand back commits. |
-
-## Start
-
-Use Node.js 22.18.0 or newer and Git on macOS or Linux.
-
-**From source** (before the first npm release), run the following in a clone of this repository.
-
-```bash
-npm ci
-HUDDLE="$PWD/bin/huddle.mjs"
-cd /path/to/your/project
-node "$HUDDLE"
-```
-
-**From npm**, once published, run this in your project or in an empty folder.
+Huddle gives coding agents separate Git worktrees and a shared local message board. Use a **Council** to compare ideas or a **Swarm** to build a feature together.
 
 ```bash
 npx @latentsignal/huddle
 ```
 
-`pnpx @latentsignal/huddle` works the same way, and so does `npm install -g @latentsignal/huddle` followed by `huddle`.
+Run this in your project folder or an empty directory. You'll need **Node.js 22.18.0 or newer**, **Git**, and **macOS or Linux**. Native Windows isn't supported.
 
-Setup asks for the mode, a question (or the path of a brief file) and the team. It then shows everything it would change and waits. Nothing is written until you choose **Set up project**; Cancel is preselected.
+**You open the agent sessions yourself.** Huddle prepares their folders and instructions. You can mix Claude Code, Codex, Gemini CLI, and other coding agents that can run shell commands.
 
-When setup finishes it prints one block:
+## Try a first round
+
+Suppose you're adding offline editing to a notes app. Start with a Council if the design is open, or go straight to a Swarm if you know what to build.
+
+| Mode | Example request | Sessions to open |
+| --- | --- | --- |
+| **Council** (default) | “How should we handle edits to the same note on two offline devices?” | A facilitator in the project folder, plus at least two members in separate worktrees. |
+| **Swarm** | “Implement the conflict resolution policy and add tests for concurrent edits.” | A lead and at least one worker, each in a worktree. The project folder is for you. |
+
+To try the Council example, follow the prompts in your terminal.
+
+1. Choose **Compare ideas (Council)**, enter the question above or the path to a brief, and select `claude` and `codex` as members.
+2. Review the preview. **Cancel** is selected by default. Choose **Set up project** to let Huddle create the worktrees and start the Board.
+3. Open one agent session in each folder Huddle lists. The worktrees sit **outside the project folder**. For a project at `/projects/notes`, this two-member Council needs three sessions.
 
 ```text
-Council r1 ready · waiting for participants
-
-Open one agent session in each folder
-  Facilitator (your choice of agent)   /projects/notes
-  claude                               /projects/worktree/notes/claude
-  codex                                /projects/worktree/notes/codex
-
-Give each session this instruction
-  Use the swarm-board skill. Join the active session assigned to this worktree.
-
-Talk to everyone in the facilitator chat or at
-  http://127.0.0.1:4100/  ->  council/r1/talk
-
-Check progress from /projects/notes with .board/board status
+Facilitator (your choice of agent)   /projects/notes
+claude                               /projects/worktree/notes/claude
+codex                                /projects/worktree/notes/codex
 ```
 
-The names are labels for seats, not a choice of product: any agent that can run shell commands can take any seat. If an agent app does not find the skill, ask it to read `.agents/skills/swarm-board/SKILL.md` and run `.board/board check`.
+Paste this into **each** session, including the facilitator's.
 
-## Talk to the team
+```text
+Use the swarm-board skill. Join the active session assigned to this worktree.
+```
 
-Say it in the facilitator's chat (the lead's, in a Swarm), or open the address setup printed and post in the `talk` channel.
+You can run several sessions of the same agent under different names. If an agent can't find the skill, ask it to read `.agents/skills/swarm-board/SKILL.md` and run `.board/board check`.
 
-- A post or reply by you reaches every participant, wherever in `talk` you write it. No mentions or commands are needed.
-- A participant's post reaches the facilitator or lead, and anyone it mentions.
-- When a participant needs an answer from you, status shows the question first. Answer in the chat or in the channel.
+## Guide the team
 
-Roles, priorities, timing and output format are things you say, not options you set. Stage budgets in a Council are advisory and never block a submission.
+Talk to the facilitator or Swarm lead in its chat. To reach everyone directly, open the local URL printed by setup and post in the round's `talk` channel. For example, open `http://127.0.0.1:4100/` and select `council/r1/talk`. Your posts and replies reach the whole team without mentions.
 
-## Come back
+Give the team any constraints in plain language, such as “Keep both versions of a note if merging would lose text.”
 
-From the project folder:
+- **Council members** answer independently, then review and challenge one another's proposals. The facilitator records the decision, tradeoffs, and any dissent without voting.
+- **Swarm workers** claim tasks and hand back commits with their checks. The lead integrates the work on its own branch. You decide when to merge it into your branch. If you leave the goal blank, the lead asks you in chat.
+
+## Check progress or start another round
+
+Run these commands in the original project folder. They use the copy of Huddle saved in the project, so you can come back without downloading it again.
 
 | Command | What it does |
 | --- | --- |
-| `.board/board status` | Shows the round, its stage or tasks, questions waiting for you, where to talk and the next step. Changes nothing. |
-| `.board/board resume` | Starts the project's Board again after a restart and lists the sessions to reopen. Nothing about the rounds is changed. |
-| `.board/board new` | Opens another round, in either mode. A Council can be followed by a Swarm on the same worktrees. |
+| `.board/board status` | Shows questions waiting for you, the current stage or tasks, and the next step. |
+| `.board/board resume` | Restarts the Board if needed and lists the sessions to reopen. |
+| `.board/board new` | Starts another round. Choose **Build together (Swarm)** to put a Council decision into practice. |
 
-These run from a copy of Huddle kept inside the project, so they need no download. `npx @latentsignal/huddle` in a prepared project prints the same status and writes nothing. `node .board/board.mjs` is the same command for a shell that cannot run `.board/board`.
+Running `npx @latentsignal/huddle` again shows status. If your shell can't run `.board/board`, use `node .board/board.mjs` in its place. For example, run `node .board/board.mjs status`.
 
-`new` starts the round from the commit your project folder is on. It moves a worktree to that commit only when the worktree is clean and every commit on it is already there. Any other worktree is left as it is, and the preview says why. Huddle never discards a commit, and never moves a worktree over a file of yours that Git ignores there. Earlier rounds stay reachable through their own launcher, for example `.board/council/r1/board`.
+New rounds start from the current commit in your project folder. Huddle reuses a worktree when it can do so safely. The preview explains when local changes, unmerged commits, or ignored files would prevent an update. You can still access an earlier round through its own launcher, such as `.board/council/r1/board`.
 
-One Swarm runs at a time because Swarms share the `work/talk` channel and worker queues. Opening another Swarm ends the previous one and tells waiting sessions it has closed. Its launcher still shows its own tasks and discussion up to the point it closed. Unfinished tasks stay with that round.
+Only one Swarm runs at a time. Starting another Swarm closes the previous one. Its tasks and discussion stay with that round.
 
 ## What setup changes
 
-- **Git.** If the folder is not a repository, or has no commit yet, setup makes one empty first commit. It never stages or commits your files; the preview lists the ones the worktrees will not contain.
-- **Worktrees.** One per participant in `../worktree/<project>/<name>`, on a branch named `<project>-<name>`.
-- **`.board/` in the project folder.** Session records, the Board's data and the copy of Huddle the project runs on. Each worktree gets a small `.board/` of its own with its launcher and private files.
-- **The `swarm-board` skill** in `.agents/`, `.claude/` and `.gemini/` in each folder. A skill file you have edited is kept.
-- **A Board server** on `127.0.0.1`, reachable from this computer only.
+- **Git.** Huddle initializes Git if needed and creates an empty first commit if the repository has none. This requires a Git user name and email. Huddle never stages your files. Commit any changes you want in the new worktrees before setup.
+- **Worktrees.** Each member, lead, or worker gets a folder under `../worktree/<project>/` by default. For example, `claude` in a project called `notes` works on the `notes-claude` branch.
+- **Board.** Huddle bundles [Vercel Board](https://www.npmjs.com/package/@vercel/board) and starts it on `127.0.0.1`. The project's `.board/` holds session records, Board data, and the Huddle runtime. Each worktree gets its own launcher and instructions.
+- **Agent skills.** Huddle adds the `swarm-board` skill under `.agents/`, `.claude/`, and `.gemini/` in each checkout. It preserves edited skill files.
 
-Setup stops before making changes if a path Huddle needs under `.board/` is tracked by Git, is a symbolic link or contains a conflicting file. It tells you which path to move aside before trying again.
-
-All of it is ignored through `.git/info/exclude`, so `git status` stays clean and no `.gitignore` is touched. Nothing is installed globally, and the project's own dependencies are not changed.
-
-## A Council round
-
-The facilitator is the session in the project folder. Members work in their worktrees through five stages: position, evaluation, review, rebuttal, decision.
-
-1. Each member writes a report from the round's `template.md`, at most 450 words, and submits it with `.board/board seal STAGE FILE.md`. Files that back it up go in a folder: `seal STAGE FILE.md DIR`.
-2. Submissions stay private until the stage they are needed in. Positions and evaluations are released together when the round moves to review, and reviews when it moves to rebuttal. The facilitator moves the round with `.board/board advance NEXT 'notice'`, once every member has submitted. Released files appear under `.board/council/<round>/released/` with their digests. An advance that is refused, or whose notice cannot be posted, releases nothing.
-3. A review must try a counterexample against each other member, under a `### <name>` heading.
-4. The facilitator writes the decision, with any dissent and what would reopen it, and closes the round with `advance closed 'outcome'`. That outcome is posted in `talk`.
-
-## A Swarm
-
-The lead and each worker have a worktree. The project folder observes and is not changed by the team. If you leave the goal open, the lead asks you for it in chat first.
-
-The lead assigns tasks with `.board/board assign WORKER 'brief'`, and `--needs ID` makes one wait for another. A worker uses `tasks`, `claim ID`, `heartbeat ID 'note'`, `handoff` (a structured record of the commit and its checks) and `complete ID`. The lead integrates the commits on its own branch and finishes with `post --outcome`. Merging that branch into yours is left to you.
+Huddle excludes its local files through `.git/info/exclude`. It leaves your `.gitignore` and project dependencies alone. See [Removing Huddle](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md#removing-huddle) to stop the Board and clean up a project.
 
 ## Setup from a script
 
+Preview a Council without changing the project.
+
 ```bash
-npx @latentsignal/huddle --council --agents claude,codex --objective "How should we support offline editing?"
+npx @latentsignal/huddle --council --agents claude,codex \
+  --objective "How should we handle edits to the same note on two offline devices?"
 ```
 
-This prints the preview and changes nothing. Add `--confirm` to make the changes.
+Add `--confirm` after reviewing the preview. For a Swarm, use `--swarm` and optionally `--lead NAME`. The first agent leads by default.
 
 | Option | Meaning |
 | --- | --- |
-| `--council` or `--swarm` | The mode |
-| `--agents a,b` | Council members, or the Swarm team. Names use lowercase letters, digits and hyphens, and start with a letter. |
-| `--lead a` | The Swarm's lead (default: the first of `--agents`) |
-| `--objective "text"` | The question to decide or the goal to build |
-| `--plan file` | A brief to share with the team |
-| `--round id`, `--port N`, `--worktrees-dir path` | Override the suggested round ID, Board port and worktree folder |
-| `--confirm` | Make the changes shown in the preview. It takes no value: `--confirm=false` and `--confirm ""` stop with a message and change nothing. |
+| `--agents a,b` | Council members or the Swarm team. Use distinct names starting with a lowercase letter, followed by lowercase letters, digits, or hyphens. |
+| `--objective "text"` or `--plan file` | A question or goal, or a brief to share with the team. A Council requires one. |
+| `--round id` | Choose a round ID instead of the next available one. |
+| `--port N`, `--worktrees-dir path` | Override the suggested Board port or worktree folder at initial setup. |
 
-`.board/board new` takes the same options except `--port` and `--worktrees-dir`. Without a terminal, the command with no options prints status or a short usage note and never waits for input.
+`.board/board new` accepts the same options except `--port` and `--worktrees-dir`. Without a terminal, the no-argument command prints status or usage and exits.
 
-## Requirements
+## Troubleshooting
 
-- Node 22.18.0 or newer, and Git.
-- macOS or Linux. Native Windows is not supported yet.
-
-## If something goes wrong
-
-| What you see | What to do |
+| Problem | What to do |
 | --- | --- |
-| Setup stopped partway | Fix the problem it names and run the same command again. It continues from where it stopped. |
-| The Board is not answering | Run `.board/board resume` in the project folder. |
-| The port is held by another project | `resume` prints a free port. Run `.board/board resume --port N`. If your own Board is still running, stop it before changing ports. |
-| A worktree moved or its branch changed | Restore the original worktree at its recorded path before running `resume`. If you switched branches after previewing `new`, run it again to review the updated plan. |
-| Huddle's runtime is missing or damaged | Run the command the message gives, `npx @latentsignal/huddle@<version> resume`. A round keeps running on the version that opened it. A damaged copy is moved aside, not deleted. |
-| A launcher, prompt or `context.json` was deleted | Run `.board/board resume` in the project folder. It puts back what is missing, checks every participant's launcher, and lists anything it could not repair, such as a worktree folder that is gone. |
-| The project folder was moved or renamed | Move it back. Its records, launchers and worktrees name the old place, and Huddle refuses to act on them from the new one. |
-| Huddle needs a newer Node | Put Node 22.18.0 or newer on `PATH`. The launcher uses the Node that ran setup while it exists, then `node` from `PATH`. |
+| Setup stopped partway | Fix the reported problem and run the same command again to continue. |
+| The Board isn't answering or a launcher is missing | Run `.board/board resume` in the project folder. If that launcher is missing, use `npx @latentsignal/huddle resume`. |
+| Another project is using the port | Use the free port suggested by `resume` with `.board/board resume --port N`. Stop your own Board before changing its port. |
+| A worktree folder moved | Restore it at its recorded path, then run `.board/board resume`. |
+| A branch or commit changed after the preview | Run `.board/board new` again to review the updated plan. |
+| The runtime is missing or damaged | Run the version-specific `npx @latentsignal/huddle@<version> resume` command in the error message. Each round uses the version that opened it. |
 
-## Develop
+## Install options and development
 
-```bash
-npm ci
-node bin/huddle.mjs --help
-npm test                  # sets up real projects against a real local Board
-npm run test:delivery     # packs, publishes to a throwaway local registry, installs by name
-```
+You can also use `pnpx @latentsignal/huddle` or install globally with `npm install -g @latentsignal/huddle` and run `huddle`.
 
-See the [developer guide](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md) for test prerequisites and release checks.
+To try a source checkout, run `npm ci` in the clone, then run `node /path/to/huddle/bin/huddle.mjs` from a scratch project. See the [developer guide](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md) for the round protocol, tests, and release checks.
 
 ## License
 
-[MIT](https://github.com/latentsignal-org/huddle/blob/main/LICENSE). Bundled dependencies are listed in [third-party notices](https://github.com/latentsignal-org/huddle/blob/main/THIRD-PARTY-NOTICES.md).
+[MIT](https://github.com/latentsignal-org/huddle/blob/main/LICENSE) · [Third-party notices](https://github.com/latentsignal-org/huddle/blob/main/THIRD-PARTY-NOTICES.md)

@@ -87,6 +87,28 @@ The watcher is given the session's participants and its leader (facilitator or l
 
 Labels carry the rest: `welcome=<round>` and `project=<id>` on the first post, `question=open` from `post --question`, `outcome=<round>` on the closing notice, `phase=<stage>` on stage notices, `sealed=<stage>` with a digest on receipts.
 
+## Round protocol
+
+Huddle writes the instructions for each role into that session's prompt. Run the following commands through `.board/board` in the relevant checkout.
+
+**Council.** The facilitator moves through position, evaluation, review, rebuttal, and decision. Stage budgets are advisory.
+
+1. Members use the round's `template.md` for reports of up to 450 words. They submit with `seal STAGE FILE.md` or add a directory of evidence with `seal STAGE FILE.md DIR`.
+2. After everyone submits, the facilitator runs `advance NEXT 'notice'`. Members see positions and evaluations together at review, then reviews at rebuttal. Released files and their digests appear under `.board/council/<round>/released/`.
+3. Each review tries a counterexample against every other member's proposal under a `### <name>` heading.
+4. The facilitator records the decision, dissent, and what would reopen it. The notice passed to `advance closed 'outcome'` appears in the talk channel.
+
+**Swarm.** The lead assigns work with `assign WORKER 'brief'` and can add `--needs ID` to wait for a prerequisite. Workers use `tasks`, `claim ID`, `heartbeat ID 'note'`, `handoff`, and `complete ID`. Each handoff records the commit and its checks. The lead integrates on its branch and posts the result with `post --outcome 'text'`.
+
+## Removing Huddle
+
+Huddle has no uninstall command for a project. If you just want to pause, stop after step 2. Run `.board/board resume` in the project folder to come back.
+
+1. Close the agent sessions. Run `git worktree list` and check each worktree for uncommitted work. Save any ignored files you need, including session records under `.board/`, before removing a worktree.
+2. In the original project folder, inspect the recorded process with `ps -ww -p "$(cat .board/serve.pid)" -o pid=,command=`. Only if the command shows a Board server with `--dir` pointing to this project's `.board/`, stop that process with `kill <verified-pid>`. A saved PID can belong to another process after a restart.
+3. Merge or keep the branches you need. For each worktree created by Huddle that you're ready to discard, run `git worktree remove <path>` from the original project folder. Keep any pre-existing worktrees. Use `git branch -d <branch>` only for merged branches you no longer need.
+4. In the checkouts you keep, back up any records you want before deleting Huddle's `.board/` directory. Remove only the `skills/swarm-board/` files Huddle created under `.agents/`, `.claude/`, and `.gemini/`. Preserve any custom skills. Use `git rev-parse --git-path info/exclude` to locate Git's exclude file and remove only the entries Huddle added.
+
 ## Tests
 
 Run `npm ci` with Node.js 22.18.0 or newer. Use a Git identity for the test commits and install Python 3 for the terminal test. The delivery check also needs `pnpm` and `pnpx` in the same directory as the Node executable.
