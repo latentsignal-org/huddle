@@ -122,4 +122,10 @@ The [CI workflow](../../.github/workflows/ci.yml) runs both commands on Linux at
 
 ## Release
 
-The package is `@latentsignal/huddle` with one executable, `huddle`. Before publishing, run both test commands on macOS and Linux, including a delivery run on Node 22.18.0. The delivery test checks the tarball against the `files` list in `package.json`. Review `npm pack --dry-run` for anything that should stay private. CI never publishes to npm.
+The package is `@latentsignal/huddle` with one executable, `huddle`. Before publishing, run both test commands on macOS and Linux, including a delivery run on Node 22.18.0. The delivery test checks the tarball against the `files` list in `package.json`. Review `npm pack --dry-run` for anything that should stay private.
+
+The first release is manual. Once the package exists, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) on npm just before the first automated release. Select GitHub Actions, owner `latentsignal-org`, repository `huddle`, workflow filename `publish.yml`, and leave the environment blank. Allow staging only. Leave direct publishing and dist-tag management disabled. Complete the first release through this workflow within 48 hours of adding the publisher.
+
+1. Merge the intended version in `package.json` and `package-lock.json` into `main`.
+2. In GitHub Actions, select [Publish (stage for npm approval)](https://github.com/latentsignal-org/huddle/actions/workflows/publish.yml) and run it on `main`. It runs CI first, then stages the package using GitHub OIDC. No npm token is needed.
+3. In **Staged Packages** on npm, check the version and contents. [Approve with 2FA](https://docs.npmjs.com/staged-publishing/) to make the release public, or reject it.
