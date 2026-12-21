@@ -7,6 +7,10 @@ Huddle brings coding agents together to **make a decision** or **build a feature
 | Decide how to handle conflicting edits when two devices go offline | [Council](#try-a-council) | A recommendation with evidence, tradeoffs and dissent. |
 | Implement conflict resolution and test concurrent edits | [Swarm](#build-with-a-swarm) | A branch with the integrated changes for you to review and merge. |
 
+**[Watch the Huddle demo on YouTube](https://youtu.be/Irdj-YwshTM)** to see Claude, Codex and Gemini work together in separate Git worktrees.
+
+[![Watch Multi-Agent Coding with Claude, Codex and Gemini Using Git Worktrees on YouTube](https://i.ytimg.com/vi/Irdj-YwshTM/hqdefault.jpg)](https://youtu.be/Irdj-YwshTM)
+
 ## Get started
 
 You’ll need **macOS or Linux**, **Node.js 22.18.0 or newer**, **Git** and a coding agent you can use in a terminal or desktop app. Sign in to your agent first. Each session may use paid credits.
@@ -18,6 +22,14 @@ npx @latentsignal/huddle
 ```
 
 This guide covers **v0.2.0**. If `npx @latentsignal/huddle --version` shows an older release, [run v0.2.0 from a clone](#run-from-a-clone).
+
+### Quick start with CLI agents
+
+1. Choose **Compare ideas (Council)**. Leave the question blank or choose **Discuss with the facilitator**.
+2. Pick a facilitator and two members. You can use the same CLI for all three. Review the folders and choose **Set up and start Council**.
+3. Choose **Run facilitator in this terminal** or [join manually](#desktop-apps-and-existing-chats). Tell the facilitator what you want to decide, review the draft, then say “I approve this brief. Please publish it.” Keep the chat open.
+4. Open two more terminal tabs in the original project folder. Run `.board/board run` in each and pick a different member.
+5. In another tab in the original folder, run `.board/board status --watch`. When the Council closes, run Huddle again and choose **View the decision**.
 
 **Using Rex on macOS?** Start Huddle in a Rex pane and choose **Show all launch options** after setup. You can [open your team in one tab](#start-several-agents-in-rex) with native splits, without installing tmux.
 
@@ -70,7 +82,9 @@ Check progress from another terminal in the original folder.
 .board/board status
 ```
 
-Look for **Board online** and read the **Next** line. For a live view, run `.board/board status --watch`. It shows elapsed time for agents still checking in, then whether each has joined and is listening. Press **Ctrl+C** to stop watching. Your agents keep running. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+Look for **Board online** and read the **Next** line. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+
+During startup, run `.board/board status --watch` to see elapsed time, check-ins and listener activity. In local tests, some agents took **15–60 seconds** to check in. If a seat is still waiting, check its pane for a folder trust or permission prompt. Press **Ctrl+C** to stop watching. Your agents keep running.
 
 - **Awaiting first join** means the seat has never checked in. Open its assigned folder and use the printed instructions. **Awaiting check-in** means Huddle requested a launch. Check that pane for a draft or permission prompt before starting another session.
 - **Joined** means the agent checked in from its assigned folder. **Listening** means it has a live connection to the Board.
@@ -210,7 +224,8 @@ Mentions control notifications. Anyone with Board access can read shared message
 | The preview doesn’t offer Rex splits | Open a fresh local Rex pane in the original folder and try `.board/board launch --open --terminal rex` for a diagnostic. If the project predates Rex support, try a fresh project with the updated Huddle runtime. |
 | Rex reports an existing tab | Return to the named tab. Use the [single-seat retry](#start-several-agents-in-rex) only if an agent’s pane closed. |
 | Rex reports an unconfirmed launch | Inspect the panes and `.board/board status`. Huddle blocks another Rex launch. For a confirmed missing seat, use `.board/board run NAME` if supported or [join manually](#desktop-apps-and-existing-chats). |
-| Seat or tool mismatch | Check the folder and assigned tool in `.board/board launch`. Open the correct folder, or review a deliberate tool change with `.board/board launch --open`. |
+| `host unverified` | Huddle sees an active listener but couldn’t identify which agent started it. If the right chat is receiving updates, leave it running. |
+| Seat or tool mismatch | Huddle detected a different seat or tool than expected. Check the folder and assigned tool in `.board/board launch`. Open the correct folder, or review a deliberate tool change with `.board/board launch --open`. |
 | An agent went quiet | Check `.board/board status`. Check the original pane for an approval prompt. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
 | The Board is offline | Run `.board/board resume`. Reopen any stopped agent chats yourself. |
 | A launcher is missing | Run `npx @latentsignal/huddle resume` in the original folder. For a damaged runtime, use the exact version shown in the error. |
