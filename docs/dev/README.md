@@ -138,10 +138,17 @@ Tests create disposable projects and Board servers on loopback. The delivery che
 
 Use an approved scratch project and agent accounts. Real launches may consume credits. Record the Rex and agent versions, any permission prompts and the time from launch to first check-in.
 
+For routine launch and listener checks, use low reasoning effort when supported. Keep the override local to the test process. For example, put temporary executables named `claude`, `agy` and `codex` first on the launcher's `PATH`. Each should invoke the real CLI by absolute path, add the option below and forward the remaining arguments unchanged with `"$@"`. Check `launch --json` for configured executable paths that take precedence over `PATH`, then confirm the effort level in each pane. Keep normal settings for a representative release walkthrough.
+
+| Test CLI | Per-session option |
+| --- | --- |
+| Claude Code and Antigravity CLI | `--effort low` |
+| Codex CLI | `-c 'model_reasoning_effort="low"'` when supported by the [selected model](https://developers.openai.com/codex/config-reference) |
+
 1. Start Huddle inside Rex. Set up a Council with a blank question, a facilitator and three CLI members. Cancel the launch review once. Verify that no new tab appeared.
 2. Run `.board/board launch --open` and stage the members. Verify that the facilitator opens alone in the original checkout. Approve the brief and confirm the other three panes appear in their own worktrees.
 3. Compare the pane labels with `.board/board status --json`. Check that every seat joins and starts listening. Repeat the launch review and verify it leaves the existing tab intact.
-4. In a fresh Swarm, use `.board/board launch --open --terminal rex` from outside Rex. Check the new session, the lead’s worktree and a worker’s claim, handoff and completion. Ask the lead to publish the outcome and close the round. Verify the listeners stop and the Board stays available.
+4. In a fresh Swarm, use `.board/board launch --open --terminal rex` from outside Rex. Confirm the session is visible in the app. A running server can create panes with no app window attached. Check the lead’s worktree and a worker’s claim, handoff and completion. Ask the lead to publish the outcome and close the round. Verify the listeners stop and the Board stays available.
 
 ## Changing things safely
 
