@@ -38,7 +38,9 @@ Check the proposed folders and branches. Choose **Set up and start Council** to 
 
 ### 2. Start the facilitator
 
-If you supplied an approved brief, skip to step 3 and start all the seats. Otherwise choose **Run facilitator in this terminal** if available, or **Show facilitator join instructions** to [join manually](#desktop-apps-and-existing-chats).
+If you supplied an approved brief, skip to step 3 and start all the seats. In [Rex](#start-several-agents-in-rex), choose **Show all launch options** and then **Facilitator first, then members after approval** to open the whole Council in one tab.
+
+To start just the facilitator yourself, choose **Run facilitator in this terminal** if available, or **Show facilitator join instructions** to [join manually](#desktop-apps-and-existing-chats).
 
 When the facilitator asks what you want to decide, try this in the chat.
 
@@ -48,7 +50,7 @@ The facilitator may ask one follow-up if a constraint could change the recommend
 
 ### 3. Start the remaining agents
 
-Keep existing chats open. Run this in a new terminal tab in the **original project folder** for each remaining agent that Huddle can start. For Antigravity and desktop apps, use the [manual steps](#desktop-apps-and-existing-chats).
+Keep existing chats open. If you staged the members in Rex or tmux, let Huddle start them after approval. Otherwise, you can [open several seats in Rex](#start-several-agents-in-rex) or run this in a new terminal tab in the **original project folder** for each remaining CLI agent.
 
 ```bash
 .board/board run
@@ -108,7 +110,8 @@ From the original folder, use `.board/board launch` to see each seat’s tool, f
 | --- | --- |
 | Claude Code, Codex CLI, Pi | Use `.board/board run`. Huddle passes the join instruction automatically. |
 | Gemini CLI | Use `.board/board run`, complete the folder trust prompt, then paste the [join instruction](#desktop-apps-and-existing-chats) once. |
-| Antigravity (`agy`), desktop apps, existing chats and other tools | Open the assigned folder and send the instruction yourself. |
+| Antigravity CLI (`agy`) | Use the experimental [Rex launch](#start-several-agents-in-rex) or [join manually](#desktop-apps-and-existing-chats). |
+| Desktop apps, existing chats and other tools | Open the assigned folder and send the instruction yourself. |
 
 To skip the picker, use the seat name. For example, `.board/board run design` starts the agent assigned to `design`. In a recognized agent shell, Huddle asks for confirmation and defaults to Cancel.
 
@@ -127,6 +130,20 @@ Each member needs its own worktree and access to a few shared resources in the o
 Review the paths in the error. Limit access to reading the project’s Git metadata and Huddle runtime and records, writing this round’s state (for example `.board/council/r1`), and connecting to the displayed `127.0.0.1` Board address. Repeat the seat’s join instruction in the same chat. Huddle leaves your agent’s permission settings unchanged.
 
 Swarm workers also need to save a private receipt for each claim. The bundled Board uses `~/.config/board/claims` or `$XDG_CONFIG_HOME/board/claims`. Huddle checks that directory when a worker joins and just before it claims a task. If a worker reports an unconfirmed claim, pause work. Check the original chat for permission prompts and restore the same Board port, home and config directory. Have the assigned worker run `heartbeat ID` through its pinned launcher. If the receipt is lost, wait for expiry and claim again only when the task is ready and still assigned to that worker.
+
+### Start several agents in Rex
+
+On macOS, run this in a Rex pane in the original project folder. No tmux setup is needed.
+
+```bash
+.board/board launch --open
+```
+
+Check the seats and folders in the preview. Once you approve, Huddle opens a new tab in your Rex session with a labeled split for each selected CLI agent. Four seats form a 2×2 grid. For **Facilitator first, then members after approval**, leave the original tab open while you discuss the brief. Ctrl+C there cancels pending starts.
+
+Answer trust and permission prompts in each pane. Huddle passes the join instruction directly to Antigravity CLI with `agy -i` (experimental). For Gemini CLI, paste the instruction once after folder trust. Check `.board/board status` for anyone still missing. If a launch was interrupted, inspect the panes before starting a missing seat individually. Huddle refuses a second launch into a new tab while the recorded tab is open or a start is unconfirmed.
+
+From another terminal, or if your layout preference is manual, use `.board/board launch --open --terminal rex` with Rex already running. Outside Rex this creates a new local session. If Rex doesn’t switch to it, select the session named in the output. Huddle uses the bundled [Rex CLI](https://www.superlogical.com/rex/docs/automate/cli). For a custom installation, set `HUDDLE_REX_BIN` to the executable’s absolute path. The [Rex agent skill](https://www.superlogical.com/rex/docs/automate/agent-skill) is optional.
 
 ### Start several agents in tmux
 

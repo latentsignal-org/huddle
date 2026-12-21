@@ -16,9 +16,13 @@ Huddle coordinates local Git checkouts through [Vercel Board](https://www.npmjs.
 
 `huddle launch --json` emits a versioned manifest with local paths, roles, current assignments, launch arguments or manual instructions and readiness. Treat these paths as local information. Never execute a saved export as authorization. The interactive review must still be running to start members after brief approval. Canceling the review drops outstanding starts. A failed or uncertain start calls for inspection and a deliberate retry for that seat.
 
-`lib/tools.mjs` discovers CLI files separately from registered URL handlers. Its capability table determines which paths can actually start an agent. Claude Code and Pi take the literal join instruction as an argument. Codex also uses `--no-daemon`. Gemini CLI starts without a prompt so a folder trust restart cannot resubmit it. Paste once after trust. Antigravity and all desktop workflows currently use manual steps. Verify both the selected folder and an unsent draft before enabling a desktop integration.
+`lib/tools.mjs` discovers CLI files separately from registered URL handlers. Its capability table controls standard launches. Claude Code and Pi take the literal join instruction as an argument. Codex also uses `--no-daemon`. Gemini CLI starts without a prompt so a folder trust restart cannot resubmit it. Paste once after trust. Antigravity uses manual steps outside the experimental Rex CLI route. All desktop workflows use manual steps. Verify both the selected folder and an unsent draft before enabling a desktop integration.
 
-The current terminal works without a terminal adapter. `lib/tmux.mjs` supports reviewed windows and splits inside the caller’s tmux session. The child uses an explicit working directory and argument vector. Other terminals use one `run` per tab. Huddle does not manage the lifetime of the agent’s chat or reconnect panes.
+The current terminal works without a terminal adapter. `lib/tmux.mjs` supports reviewed windows and splits inside the caller’s tmux session. On macOS, `lib/rex.mjs` takes precedence inside a Rex pane unless manual layout or another terminal is selected. Both adapters use `lib/terminal-child.mjs` to verify the working directory and start the reviewed argument vector. Other terminals use one `run` per tab. Huddle does not manage the lifetime of the agent’s chat or reconnect panes.
+
+Rex checks `REX_BLOCK` against the local server with `whoami --json` before opening a tab and before each split. Every command uses `--autostart=false`. A launch from outside Rex creates a session and tries to select it. Selection can require Remote Control. The experimental `agy -i` route is confined to the reviewed Rex launch. The read-only manifest and `run` keep the standard manual route. Rex launches use `--shell=none` and never send keys or read pane contents.
+
+The primary round’s `_launch/_rex.json` records the session, window and block IDs by seat. A pending entry marks an unconfirmed creation. If the record is damaged, a creation is unconfirmed or the window still exists, inspect the panes and start missing agents individually. Status and resume show saved IDs without contacting Rex. After each launch group, the review waits up to ten seconds for fresh Board check-ins. A check-in confirms the seat joined. Check listener health separately with `status`.
 
 ## State on disk
 
@@ -115,6 +119,7 @@ Tests create disposable projects and Board servers on loopback. The delivery che
 
 - Set `HUDDLE_OLD_NODE` to an unsupported Node executable and `HUDDLE_LEGACY_KIT` to a prepared v0.1.0 source tree to exercise compatibility. `HUDDLE_NODE_MIN_BIN` adds the minimum-version delivery run.
 - For separate local checks, run `node test/latency.mjs [kit-directory]` for a 20-post sample or `node test/readiness.mjs` for dependencies, restart and claim expiry. The opt-in `node test/soak.mjs` runs for six hours and restarts a disposable Board halfway through.
+- Run `node --test test/rex.test.mjs` for native layout and launch checks with a fake Rex executable, disposable pseudo-terminals and local Board check-ins. Rex is unnecessary in CI.
 - Test real hosts separately. Record the host version, folder, first and second turn, behavior after idle, disconnect recovery and manual fallback. Desktop checks need cold and warm starts, multiple drafts and a verified send. Use accounts and scratch projects approved for testing.
 
 ## Changing things safely
