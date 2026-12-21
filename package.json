@@ -1,6 +1,6 @@
 {
   "name": "@latentsignal/huddle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Coordinate coding agents in local Git worktrees. Compare ideas in a Council or build together in a Swarm.",
   "author": "Latent Signal",
   "homepage": "https://github.com/latentsignal-org/huddle#readme",
@@ -28,7 +28,7 @@
     "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test --test-concurrency=3 test/*.test.mjs",
     "test:delivery": "node test/delivery/run.mjs",
     "notices": "node scripts/notices.mjs"
   },

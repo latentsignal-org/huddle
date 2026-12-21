@@ -12,7 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     container:
       image: node:22.18.0-bookworm
       options: --init
@@ -20,12 +20,46 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up test tools
         run: |
           git config --global user.name "Huddle CI"
           git config --global user.email "ci@example.invalid"
+          apt-get update
+          apt-get install -y --no-install-recommends tmux
+          tmux -V
           npm install --global --ignore-scripts pnpm@10.33.2
       - run: npm ci --ignore-scripts
+      - name: Prepare the v0.1.0 upgrade fixture
+        run: |
+          kit="$RUNNER_TEMP/huddle-v0.1.0"
+          mkdir -p "$kit"
+          # The runner owns the mounted checkout, while the container runs as root.
+          git -c safe.directory="$GITHUB_WORKSPACE" archive --output="$RUNNER_TEMP/legacy.tar" fabd2238d094e1a812a675a354a10cbe36b5abc3
+          tar -xf "$RUNNER_TEMP/legacy.tar" -C "$kit"
+          npm ci --prefix "$kit" --ignore-scripts
+          echo "HUDDLE_LEGACY_KIT=$kit" >> "$GITHUB_ENV"
       - run: npm test
+      - run: node test/readiness.mjs
+      - run: npm pack --dry-run --ignore-scripts
       - name: Test the packed CLI against a temporary local registry
         run: npm run test:delivery
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.18.0
+      - name: Set up test tools
+        run: |
+          git config --global user.name "Huddle CI"
+          git config --global user.email "ci@example.invalid"
+          command -v tmux || brew install tmux
+          tmux -V
+      - run: npm ci --ignore-scripts
+      - run: npm test

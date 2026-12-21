@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { interactive, questionOrFile } from "../lib/interactive.mjs";
 import { locate } from "../lib/project.mjs";
-import { likelyBrief, suggestedTeam } from "../lib/setup.mjs";
+import { likelyBrief, suggestedTeam, suggestions } from "../lib/setup.mjs";
 import { wantsPlain } from "../lib/ui.mjs";
 import { HUDDLE, KIT, freePort, git, huddle, listing, project, round, workspace } from "./helpers.mjs";
 
@@ -60,16 +60,18 @@ describe("setup as a conversation", () => {
     const parent = path.dirname(dir);
     const before = listing(parent);
     let t = terminal();
-    let run = interactive(locate(dir), { input: t.input, output: t.output, plain: true });
+    // Concurrent setup suites may take the default port during the preview.
+    const suggest = async (here) => ({ ...await suggestions(here), port: await freePort() });
+    let run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "\n");
-    await t.say("What should the group decide?", QUESTION + "\n");
-    await t.say("Members [", "\n");
+    await t.say("What would you like the Council to help you decide?", QUESTION + "\n");
+    await t.say("Continue with this team", "\n");
     await t.say("Set up this project?", "\n");
     assert.equal(await run, null);
     assert.match(t.text, /^Welcome to Huddle\. Coordinate a team of coding agents\.\n/);
     assert.match(t.text, /  1\. Compare ideas \(Council\): independent answers, then peer review\n  2\. Build together \(Swarm\): a lead assigns tasks to workers\n/);
     assert.match(t.text, /Council r1 · .*My Notes\n/);
-    assert.match(t.text, /  1\. Set up project\n  2\. Edit choices\n  3\. Cancel\nEnter a number \[3\]: /);
+    assert.match(t.text, /  1\. Set up and start Council\n  2\. Set up only\n  3\. Edit choices\n  4\. Cancel\nEnter a number \[4\]: /);
     assert.match(t.text, /Canceled\. Nothing was changed\.\n$/);
     assert.equal(t.raw, t.text, "no color, art or cursor movement");
     assert.doesNotMatch(t.text, /o_o/);
@@ -95,24 +97,26 @@ describe("setup as a conversation", () => {
     const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true });
     await t.say("Enter a number [1]: ", "1\n");
     // A wrong path is corrected in place; the mode chosen above is kept.
-    await t.say("What should the group decide?", "./nope.md\n");
+    await t.say("What would you like the Council to help you decide?", "./nope.md\n");
     await t.say(`There is no file at ${path.join(dir, "nope.md")}. Correct the path, or type the question instead.`, `'${brief}'\n`);
+    await t.say("Choose your team", "2\n");
     await t.say("Members [", "ada\n");
     await t.say("A Council needs at least two members", "ada, talk\n");
     await t.say('"talk" is reserved for the session itself', "ada, bo\n");
+    await t.say("Change a tool or interface", "\n");
     // The preview shows the pasted path in full.
     await t.see(`A copy of ${brief} as the round brief`);
-    await t.say("Enter a number [3]: ", "2\n");
+    await t.say("Enter a number [4]: ", "3\n");
     // Edit choices asks again with the current answers as defaults, and offers the suggested values too.
     await t.say("Enter a number [1]: ", "\n");
     await t.say(`[${brief}]: `, "\n");
-    await t.say("Members [ada, bo]", "\n");
+    await t.say("Choose your team", "\n");
     await t.say("Round ID [r1]: ", "Kick Off\n");
     await t.say('"Kick Off" is not a usable round name', "kickoff\n");
     await t.say("Board port [", "\n");
     await t.say("Folder for worktrees [", "\n");
     await t.see("Council kickoff · ");
-    await t.say("Enter a number [3]: ", "1\n");
+    await t.say("Enter a number [4]: ", "2\n");
     const result = await run;
     assert.match(result.block, /^Council kickoff ready · waiting for participants/);
     const cfg = round(dir, "council", "kickoff");
@@ -131,22 +135,27 @@ describe("setup as a conversation", () => {
     await t.say("Enter a number [1]: ", "2\n");
     await t.say("  1. Use plan.md\n  2. Type a goal, or another file's path\nEnter a number [1]: ", "2\n");
     await t.say("leave empty to decide with the lead", "\n");
+    await t.say("Choose your team", "2\n");
     await t.say("Team [", "ada bo cy\n");
+    await t.say("Who leads?", "\n");
+    await t.say("Change a tool or interface", "\n");
     // Four answers reach the preview. The first name leads, and the preview says so.
     await t.see("Goal: open; the lead asks you in its chat");
     await t.see("Lead: ada · Workers: bo, cy");
     // Edit choices is where another lead is chosen.
-    await t.say("Enter a number [3]: ", "2\n");
+    await t.say("Enter a number [4]: ", "3\n");
     await t.say("Enter a number [2]: ", "\n");
     await t.say("  1. Use plan.md\n  2. Type a goal, or another file's path\nEnter a number [1]: ", "2\n");
     await t.say("leave empty to decide with the lead", "\n");
+    await t.say("Choose your team", "2\n");
     await t.say("Team [ada, bo, cy]", "\n");
     await t.say("Who leads?\n  1. ada\n  2. bo\n  3. cy\nEnter a number [1]: ", "2\n");
+    await t.say("Change a tool or interface", "\n");
     await t.say("Round ID [r1]: ", "\n");
     await t.say("Board port [", "\n");
     await t.say("Folder for worktrees [", "\n");
     await t.see("Lead: bo · Workers: ada, cy");
-    await t.say("Enter a number [3]: ", "1\n");
+    await t.say("Enter a number [4]: ", "2\n");
     const result = await run;
     assert.match(result.block, /^Swarm r1 ready/);
     assert.equal(round(dir, "swarm", "r1").lead, "bo");
@@ -171,17 +180,17 @@ describe("setup as a conversation", () => {
     const wide = terminal({ raw: true, columns: 80 });
     let run = interactive(locate(dir), { input: wide.input, output: wide.output, plain: false });
     await wide.say("What would you like to do?", KEY.enter);
-    await wide.say("What should the group decide?", "Hw");
+    await wide.say("What would you like the Council to help you decide?", "Hw");
     await wide.say("Hw", "\x7fow?" + KEY.enter);
-    await wide.say("Members", KEY.enter);
+    await wide.say("Choose your team", KEY.enter);
     await wide.say("Set up this project?", KEY.enter);
     assert.equal(await run, null, "Enter at the preview takes the preselected Cancel");
     assert.match(wide.text, / \[o_o\] \[\^_\^\] \[o_o\]   Welcome to Huddle\n \/\|_\|\\ \/\|_\|\\ \/\|_\|\\   Coordinate a team of coding agents\.\n/);
-    assert.match(wide.text, /● Compare ideas \(Council\) \(independent answers, then peer review\)\n│  ○ Build together \(Swarm\)\n│  ↑\/↓ to navigate • Enter: confirm/);
-    assert.match(wide.text, /Space: select • Enter: confirm/);
+    assert.match(wide.text, /● Compare ideas \(Council\) \(independent answers, then peer review\)\n│  ○ Build together \(Swarm\)\n│  ○ Cancel\n│  ↑\/↓ to navigate • Enter: confirm/);
+    assert.match(wide.text, /Continue with this team/);
     assert.match(wide.text, /◇  What would you like to do\?\n│  Compare ideas \(Council\)\n/, "a finished answer collapses to one line");
-    assert.match(wide.text, /◇  What should the group decide\?[^\n]*\n│  How\?\n/);
-    assert.match(wide.text, /○ Set up project\n│  ○ Edit choices\n│  ● Cancel\n/);
+    assert.match(wide.text, /◇  What would you like the Council[\s\S]*?│  How\?\n/);
+    assert.match(wide.text, /○ Set up and start Council\n│  ○ Set up only\n│  ○ Edit choices\n│  ● Cancel\n/);
     assert.match(wide.text, /Canceled\. Nothing was changed\./);
     assert.equal(wide.raw.lastIndexOf("\x1b[?25h") > wide.raw.lastIndexOf("\x1b[?25l"), true, "the cursor is visible again");
     assert.deepEqual(listing(parent), before);
@@ -191,18 +200,20 @@ describe("setup as a conversation", () => {
     await narrow.say("What would you like to do?", KEY.escape);
     assert.equal(await run, null, "Escape cancels in the picker");
     assert.doesNotMatch(narrow.text, /o_o/, "the artwork is dropped before it would wrap");
-    const head = narrow.text.split("\n").slice(0, 9);
+    const head = narrow.text.split("\n").slice(0, narrow.text.split("\n").findIndex((l) => l.includes("Build together")) + 1);
     for (const line of head) assert.ok(line.length <= 40, `"${line}" fits in 40 columns`);
     assert.deepEqual(head.slice(1, 3), ["Welcome to Huddle", "Coordinate a team of coding agents."]);
     assert.ok(head.includes("│  ● Compare ideas (Council)") && head.includes("│  ○ Build together (Swarm)"));
     assert.deepEqual(listing(parent), before);
 
-    // Up twice from Cancel reaches Set up project.
+    // Up twice from Cancel reaches Set up only.
     const go = terminal({ raw: true });
     run = interactive(locate(dir), { input: go.input, output: go.output, plain: false });
     await go.say("What would you like to do?", KEY.enter);
-    await go.say("What should the group decide?", QUESTION + KEY.enter);
+    await go.say("What would you like the Council to help you decide?", QUESTION + KEY.enter);
     // Moving the cursor changes only styling, so there is nothing to wait for between keys.
+    await go.say("Choose your team", KEY.down);
+    await go.say("● Customize team", KEY.enter);
     await go.say("Members", KEY.down);
     await new Promise((resolve) => setTimeout(resolve, 60));
     go.input.write(KEY.down);
@@ -210,13 +221,15 @@ describe("setup as a conversation", () => {
     go.input.write(KEY.space);
     // Which agents are suggested, and so which name is third in the list, depends on what is installed here.
     // Space flips the third either way.
-    const team = suggestedTeam();
-    const third = [...new Set([...team, "claude", "codex", "gemini"])][2];
+    const found = suggestedTeam();
+    const team = found.length === 3 ? found.slice(1) : found;
+    const third = [...new Set([...team, "claude", "codex", "agy", "gemini", "pi"])][2];
     const suggested = team.includes(third);
     await go.say((suggested ? "◻ " : "◼ ") + third, KEY.enter);
+    await go.say("Change a tool or interface", KEY.enter);
     await go.say("Set up this project?", KEY.up);
     await go.say("Edit choices", KEY.up);
-    await go.say("● Set up project", KEY.enter);
+    await go.say("● Set up only", KEY.enter);
     const result = await run;
     assert.match(result.block, /^Council r1 ready/);
     assert.deepEqual(round(dir, "council", "r1").seats, suggested ? team.filter((name) => name !== third) : [...team, third], "Space toggled the third name");
@@ -235,7 +248,7 @@ describe("setup as a conversation", () => {
     await t.see("Setup stopped partway last time. Your earlier choices are filled in.");
     await t.see("Continuing the setup that stopped earlier. Finished steps are not repeated.");
     await t.see("Reuse worktree ");
-    await t.say("Enter a number [3]: ", "1\n");
+    await t.say("Enter a number [4]: ", "2\n");
     const result = await run;
     assert.match(result.block, /^Council r1 ready/);
     assert.deepEqual(round(dir, "council", "r1").seats, ["ada", "bo"]);
@@ -285,10 +298,10 @@ describe("setup as a conversation", () => {
 
       const run = pty({ argv, cwd: dir, cols: 80, unset, env: { TERM: "xterm-256color" }, steps: [
         { expect: "What would you like to do?", send: KEY.enter },
-        { expect: "What should the group decide?", send: "Über" },
+        { expect: "What would you like the Council to help you decide?", send: "Über" },
         // The window shrinks to 40 columns in the middle of the answer.
         { expect: "Über", resize: 40, send: "\x15" + brief + KEY.enter },
-        { expect: "Members", send: KEY.enter },
+        { expect: "Choose your team", send: KEY.enter },
         { expect: "Set up this project?", send: KEY.interrupt },
       ] });
       assert.equal(run.missed, null, run.output);
@@ -311,9 +324,9 @@ describe("setup as a conversation", () => {
 
       const plain = pty({ argv, cwd: dir, cols: 80, unset, env: { TERM: "xterm-256color", ACCESSIBLE: "1" }, steps: [
         { expect: "Enter a number [1]: ", send: "1\n" },
-        { expect: "What should the group decide?", send: QUESTION + "\n" },
-        { expect: "Members [", send: "\n" },
-        { expect: "Enter a number [3]: ", send: "\x04" },
+        { expect: "What would you like the Council to help you decide?", send: QUESTION + "\n" },
+        { expect: "Choose your team", send: "\n" },
+        { expect: "Enter a number [4]: ", send: "\x04" },
       ] });
       assert.equal(plain.missed, null, plain.output);
       assert.equal(plain.output, stripVTControlCharacters(plain.output), "ACCESSIBLE=1: no escape sequences at all");

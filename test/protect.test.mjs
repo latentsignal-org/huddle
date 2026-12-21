@@ -237,10 +237,10 @@ describe("what setup never does", () => {
     let shown = "";
     io.output.on("data", (chunk) => { shown += chunk; });
     const asked = interactive(locate(plain), io);
-    io.input.write("1\n" + QUESTION + "\nada bo\n");
+    io.input.write("1\n" + QUESTION + "\n2\nada bo\n1\n");
     for (let i = 0; i < 200 && !shown.includes("That cannot be set up as it stands."); i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.match(shown, /project\.json exists and was not written by Huddle/);
-    assert.doesNotMatch(shown, /Set up project/);
+    assert.doesNotMatch(shown, /Set up this project\?|Set up only/);
     io.input.write("2\n");
     assert.equal(await asked, null);
     assert.deepEqual(listing(path.dirname(plain)), before);
@@ -309,9 +309,11 @@ describe("what setup never does", () => {
     refuse(["--swarm", "--agents", "ada,bo", "--lead", "cy"], /The lead "cy" must be one of the team: ada, bo\./);
     refuse(["--swarm", "--agents", "ada,bo,ada"], /"ada" is listed twice/);
     // An empty value is not a request for the default.
+    refuse(["--council", "--agents", "ada,bo", "--objective", QUESTION, "--agents", "a,b"], /Give --agents only once/);
     for (const key of ["worktrees-dir", "plan", "agents", "round", "port"]) {
-      refuse(["--council", "--agents", "ada,bo", "--objective", QUESTION, `--${key}`, ""], new RegExp(`--${key} needs a value\\.`));
-      refuse(["--council", "--agents", "ada,bo", "--objective", QUESTION, `--${key}=`], new RegExp(`--${key} needs a value\\.`));
+      const members = key === "agents" ? [] : ["--agents", "ada,bo"];
+      refuse(["--council", ...members, "--objective", QUESTION, `--${key}`, ""], new RegExp(`--${key} needs a value\\.`));
+      refuse(["--council", ...members, "--objective", QUESTION, `--${key}=`], new RegExp(`--${key} needs a value\\.`));
     }
 
     // Typed names are checked as typed: a name given twice is said, not dropped.
@@ -319,7 +321,7 @@ describe("what setup never does", () => {
     let shown = "";
     io.output.on("data", (chunk) => { shown += chunk; });
     const asked = interactive(locate(dir), io);
-    io.input.write("2\n\nada, bo, ada\n");
+    io.input.write("2\n\n2\nada, bo, ada\n");
     for (let i = 0; i < 200 && !shown.includes("listed twice"); i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.match(shown, /"ada" is listed twice\. Each participant needs its own name\./);
     io.input.end();

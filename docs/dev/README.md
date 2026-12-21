@@ -1,104 +1,81 @@
 # Developer guide
 
-Huddle prepares a Git project for separate coding-agent sessions. Git holds the code, a local [Vercel Board](https://www.npmjs.com/package/@vercel/board) server holds messages and tasks, and a few files in each checkout tell an agent who it is and what to do. The developer opens the agent sessions. Nothing here starts a model, schedules a model turn or merges work into the primary branch.
+Huddle coordinates local Git checkouts through [Vercel Board](https://www.npmjs.com/package/@vercel/board). A **seat** identifies a role in one round. Its checkout, profile and pinned launcher stay together even if the user changes tools. A running CLI, a joined seat, an active listener and a model turn are separate observations.
 
 ## From command to change
 
-```text
-huddle (bin/huddle.mjs) ──> lib/cli.mjs ──┬─ no options ──> lib/flow.mjs bare() ──> status, or lib/interactive.mjs
-                                          ├─ options ─────> lib/flow.mjs scripted()
-                                          ├─ new ─────────> lib/flow.mjs another()
-                                          ├─ status ──────> lib/status.mjs
-                                          └─ resume ──────> lib/resume.mjs
-
-every way of answering ──> lib/setup.mjs plan()   reads and validates; writes nothing; returns the preview
-                      ──> lib/setup.mjs apply()  does what the plan says; each step first looks at what exists
-```
-
-`plan()` and `apply()` are the only path to a change. The picker (`lib/ui.mjs`, Clack), the plain prompts (the same file, `readline`) and flags all produce the same answers object. A preview that could not be applied is a bug in `plan()`.
-
-`.board/board` in a checkout reaches the same code without the package:
-
-```text
-.board/board (sh) ──> .board/board.mjs ──> <runtime>/bin/session.mjs ──┬─ status, resume, new (primary checkout)
-                                                                       └─ <seat>/.board/<mode>/<round>/board.mjs
-                                                                             ──> <round's runtime>/bin/council.mjs or swarm.mjs
-```
-
-## Modules
-
-| File | Responsibility |
+| Entry | Path through the code |
 | --- | --- |
-| `lib/cli.mjs` | Commands, supported options and help |
-| `lib/flow.mjs` | The three entries: bare, scripted, another round |
-| `lib/interactive.mjs`, `lib/ui.mjs` | The conversation, and its two presentations |
-| `lib/setup.mjs` | `plan()`, `apply()`, the preview and the launch block |
-| `lib/project.mjs` | `project.json`, and `locate()`, which classifies the folder a command runs in |
-| `lib/names.mjs` | Participant, round and branch name rules |
-| `lib/git.mjs` | Worktrees; `worktreeFit()` decides whether a worktree can move to a baseline without losing anything |
-| `lib/runtime.mjs` | The copy of the kit inside the project: staging, restoring, the Node version rule |
-| `lib/launcher.mjs` | The generated `board.mjs` and `board` |
-| `lib/board-server.mjs` | Starting the Board, and deciding whose Board answers on a port |
-| `lib/vb.mjs` | Running the bundled Board CLI |
-| `lib/round.mjs` | What both modes share: connecting as a seat, waiting, labels for questions and outcomes |
-| `lib/council.mjs`, `bin/council.mjs` | Council rounds and their commands |
-| `lib/swarm.mjs`, `bin/swarm.mjs` | Swarm rounds and their commands |
-| `lib/evidence.mjs` | Reading, digesting and releasing submitted files |
-| `bin/board-watch.mjs` | The watcher behind `wait`, `chunk` and `catchup` |
-| `lib/status.mjs` | The status view; it only reads |
-| `lib/resume.mjs` | Restart: runtimes, port, Board, then every seat's launcher put back and checked |
-| `lib/verify.mjs` | Running a seat's own launcher and comparing who answers with what was planned |
-| `lib/skills.mjs` | Checking for conflicting files, installing the skill and writing the checkout launcher |
+| `huddle`, setup flags and `new` | `bin/huddle.mjs` → `lib/cli.mjs` → `lib/flow.mjs`. Flags, Clack and plain prompts feed the same read-only `plan()` and confirmed `apply()` in `lib/setup.mjs`. |
+| Home and configuration | `lib/home.mjs` offers actions from current status. `lib/interactive.mjs` and `lib/team-ui.mjs` handle choices. Only an explicit save in `lib/preferences.mjs` writes personal defaults. |
+| `run [seat]`, `launch` | `lib/launch-plan.mjs` builds the read-only team manifest. `lib/run.mjs` owns the current terminal. `lib/review.mjs` reviews selections. `lib/dispatch.mjs` rechecks the assignment, executable, checkout and launch state before a start. |
+| `status`, `resume` | `lib/status.mjs` and `lib/activity.mjs` read local and Board state. `lib/resume.mjs` restores runtimes, reconnects the Board and repairs launchers. |
+| `.board/board` | The shell wrapper runs `.board/board.mjs` and the staged `bin/session.mjs`. Each round’s pinned launcher calls its own `bin/council.mjs` or `bin/swarm.mjs`. |
+
+### Launch boundaries
+
+`huddle launch --json` emits a versioned manifest with local paths, roles, current assignments, launch arguments or manual instructions and readiness. Treat these paths as local information. Never execute a saved export as authorization. The interactive review must still be running to start members after brief approval. Canceling the review drops outstanding starts. A failed or uncertain start calls for inspection and a deliberate retry for that seat.
+
+`lib/tools.mjs` discovers CLI files separately from registered URL handlers. Its capability table determines which paths can actually start an agent. Claude Code and Pi take the literal join instruction as an argument. Codex also uses `--no-daemon`. Gemini CLI starts without a prompt so a folder trust restart cannot resubmit it. Paste once after trust. Antigravity and all desktop workflows currently use manual steps. Verify both the selected folder and an unsent draft before enabling a desktop integration.
+
+The current terminal works without a terminal adapter. `lib/tmux.mjs` supports reviewed windows and splits inside the caller’s tmux session. The child uses an explicit working directory and argument vector. Other terminals use one `run` per tab. Huddle does not manage the lifetime of the agent’s chat or reconnect panes.
 
 ## State on disk
 
-Everything is under `.board/`, which setup adds to `.git/info/exclude`.
+Huddle excludes its local files through Git’s `info/exclude`. The primary checkout holds the project records.
 
 ```text
-<primary>/.board/
-  project.json                 id, name, port, state, current round, every round with its runtime
-  runtime/<version>/           the kit and its bundled Board; a changed source checkout adds <version>-<digest>
-  serve.pid, serve.log         the Board process this project started
-  council/<round>/             config.json, phase, brief.md, template.md, timing.json, released/, prompts/
-  swarm/<round>/               config.json, brief.md, prompts/, ended.json once a later Swarm has opened
-  context.json, board, board.mjs   the primary checkout's own seat (facilitator or observer)
-
-<worktree>/.board/
-  context.json                 which round this folder is on
-  board, board.mjs             the launcher for that round
-  <mode>/<round>/              board, board.mjs (pinned to the round), prompt.md, private/, <seat>.json (watcher positions), _session.json (join record)
+.board/
+  project.json                    project, Board port, current and historical rounds
+  runtime/<version>[-<digest>]/   staged kit and bundled dependencies
+  serve.pid, serve.log            project Board process
+  council/<round>/                config, phase, approved brief, publication records and releases
+  swarm/<round>/                  config, assignments, task blocks and closure records
 ```
 
-Setup refuses to adopt conflicting files under `.board/` and leaves hand-edited skill files alone. Once setup finishes, these rules protect each round.
+Each participating checkout contains `.board/context.json`, its launcher and `.board/<mode>/<round>/` with a pinned command, prompt and local seat records. Join records track check-in. Delivery records track pending batches and acknowledgments. Launch records describe attempts. An interrupted launch is never automatically replayed.
 
-- **A round runs on the kit that opened it.** Its launchers name its runtime directory and are never rewritten. A newer package stages its own directory beside the old one. `project.json` records each round's kit version and digest, and `resume` restores a missing or damaged runtime only from identical files, moving a damaged copy aside as `<dir>.damaged-<time>`. The runtime's marker lists the files it was staged with, so a partly deleted copy is told from a whole one.
-- **The Board address is read from `project.json` at call time**, never stored in a round. `resume --port` therefore moves every round.
-- **Nothing is sent to a Board that is not this project's.** `boardIsOurs()` accepts the process recorded in `serve.pid` when it serves this project's `.board`, a Board this same process started, or a Board on which one of the project's talk channels holds the welcome post labeled with the project's ID. The command line of the recorded process is read from `/proc` where there is one and from `ps` otherwise; where neither answers, the label is what vouches for the Board.
-- **Swarm tasks carry `round=<id>`.** Every Swarm shares the workers' queues, so listings, claims, dependencies and the watcher's ready-task count filter on that label.
+- `lib/git.mjs` checks the baseline, branch and worktree before setup moves anything. `lib/skills.mjs` preserves edited skill files and refuses conflicting generated paths.
+- `lib/runtime.mjs` stages each kit separately. A round keeps the runtime that opened it. Recovery requires an identical kit and moves a damaged copy aside. Older rounds retain their original channels and command semantics.
+- `lib/board-server.mjs` verifies the server’s identity. Round calls resolve the loopback address from the current project record, so `resume --port N` can move the service. Use the latest status link after moving ports. Previously posted links can contain the earlier port.
 
-## Channels and who hears what
+## Channels and delivery
 
-| Mode | Channels |
+| Channel | Use |
 | --- | --- |
-| Council | `council/<round>/talk` for people and stage notices, `council/<round>/log` for receipts |
-| Swarm | `work/talk`, `work/handoffs`, and one queue `work/<worker>` per worker |
+| `user` | Reply under a round’s welcome post for that round. A new general post goes to all open rounds using this channel. `@facilitator` and `@lead` target the corresponding roles. Questions have their own threads. |
+| `council/<round>/talk`, `council/<round>/log` | Discussion, brief and phase notices in talk. Sealed submission receipts in log. |
+| `swarm/<round>/talk`, `swarm/<round>/handoffs` | Discussion and structured handoffs. |
+| `swarm/<round>/tasks/<worker>` | Original queue. Reassignment can change the worker without moving the thread. |
 
-The watcher is given the session's participants and its leader (facilitator or lead). A post or reply by anyone who is not a participant is the user's. The user and the leader reach every participant; another participant reaches the leader, a seat it mentions and the seat whose thread it answers. A seat's position is saved in `<seat>.json`; status compares positions with message IDs to say "delivered" and never moves them.
+`lib/routing.mjs` uses the Board principal, actor, profile, thread root and recorded request to interpret a message. An unknown profile cannot stand in for the user. Leader announcements reach the team. Participant posts notify the leader, named peers and the thread owner. A leader can request one seat’s attention with `post --to SEAT 'request'`. Notification scope does not restrict Board read access.
 
-Labels carry the rest: `welcome=<round>` and `project=<id>` on the first post, `question=open` from `post --question`, `outcome=<round>` on the closing notice, `phase=<stage>` on stage notices, `sealed=<stage>` with a digest on receipts.
+Use `post --question 'question'` for user input. A user can reply on the Board. The facilitator or lead can relay a chat answer using `reply ID --answer 'text'`. For a retried request, reuse its `--request-id` and content. A reply alone cannot authorize a consequential action.
+
+### Listening from an agent
+
+1. From the assigned checkout, run `.board/board check`. Read the prompt and use the pinned command it returns. Choose the actual host with `check --tool claude|codex|gemini|agy|pi` if needed. Observers use `read` and `status`.
+2. Follow the recipe in [the bundled skill](../../skills/swarm-board/SKILL.md). Use one attached `listen` stream, a one-shot `wait`, or `chunk` for bounded waits. A quiet chunk exits 2 and should be rearmed while the round is open. Inspect exit 0 for a batch or closure. Investigate exit 1. Use `catchup` when returning manually.
+3. Read each indicated thread with `read ID`. JSON is the default. `read`, `wait` and `catchup` also accept `--format text`. Check prior effects before handling a replay. After handling or durably recording the work, issue `ack BATCH` using the exact returned ID. Reading, posting and sealing never acknowledge a new-format batch.
+4. Verify the listener in `status --json`. If the host cannot return a completion to an idle chat, tell the user to resume that chat. Older launchers without a recipe use their original consuming commands and have no `ack`.
+
+`bin/board-watch.mjs` keeps one read-only SDK feed, with event selection in `lib/feed.mjs` and ownership, checkpoints and replay in `lib/delivery.mjs`. A notification means a batch is available. It cannot prove a model received it, read it or acted on it.
 
 ## Round protocol
 
-Huddle writes the instructions for each role into that session's prompt. Run the following commands through `.board/board` in the relevant checkout.
+**Council.** Kickoff is untimed. An explicit decision or approved file can supply the brief at setup. For a deferred brief the facilitator asks for goals, invites revision and waits for explicit approval. Publish only those bytes with `brief FILE` or `brief -`. A retry must use identical bytes. The facilitator checks joins and listeners before `advance position 'notice'`. An explicit `--allow-missing` records readiness gaps. Sealed submissions are still required.
 
-**Council.** The facilitator moves through position, evaluation, review, rebuttal, and decision. Stage budgets are advisory.
+| Phase | Advisory minutes | Work |
+| --- | ---: | --- |
+| Position | 5 | Propose an independent answer. |
+| Evaluation | 20 | Test the proposals independently. Positions and evaluations open together at review. |
+| Review | 10 | Attempt a counterexample for each peer under a third-level heading with the seat name. |
+| Rebuttal | 10 | Read released reviews and address objections. |
+| Decision | 5 | Review rebuttals and record dissent. The facilitator closes with `advance closed 'outcome'`. |
 
-1. Members use the round's `template.md` for reports of up to 450 words. They submit with `seal STAGE FILE.md` or add a directory of evidence with `seal STAGE FILE.md DIR`.
-2. After everyone submits, the facilitator runs `advance NEXT 'notice'`. Members see positions and evaluations together at review, then reviews at rebuttal. Released files and their digests appear under `.board/council/<round>/released/`.
-3. Each review tries a counterexample against every other member's proposal under a `### <name>` heading.
-4. The facilitator records the decision, dissent, and what would reopen it. The notice passed to `advance closed 'outcome'` appears in the talk channel.
+Members use the [report template](../../templates/report.md) and `seal STAGE FILE.md [DIR]` for the four submission phases. The facilitator uses `advance NEXT 'notice'`. `lib/council.mjs` and `lib/evidence.mjs` verify required submissions and publish complete release sets. The timer never advances a phase automatically.
 
-**Swarm.** The lead assigns work with `assign WORKER 'brief'` and can add `--needs ID` to wait for a prerequisite. Workers use `tasks`, `claim ID`, `heartbeat ID 'note'`, `handoff`, and `complete ID`. Each handoff records the commit and its checks. The lead integrates on its branch and posts the result with `post --outcome 'text'`.
+**Swarm.** The lead runs `assign WORKER [--needs ID] 'brief'`. Workers inspect `tasks --state ready`, `claim ID`, renew via `heartbeat ID 'note'` and work on their assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval` to stop. The lead checks the answer and any required approval before `unblock ID`. Claim again before resuming. Use `handoff FILE` for the commit and checks, then `complete ID`. After reassignment the previous claimant can release the task. A worker who completed first can still attach evidence for that completed claim. Board stores claims by address, so release them before changing ports. To recover a live claim, stop the moved Board and resume on the original port with the same home directory, or wait for expiry and claim again. The lead integrates on its own branch and uses `post --outcome 'text'`.
 
 ## Removing Huddle
 
@@ -111,30 +88,20 @@ Huddle has no uninstall command for a project. If you just want to pause, stop a
 
 ## Tests
 
-Run `npm ci` with Node.js 22.18.0 or newer. Use a Git identity for the test commits and install Python 3 for the terminal test. The delivery check also needs `pnpm` and `pnpx` in the same directory as the Node executable.
+Use Node.js 22.18.0 or newer, Git with a test identity, Python 3 for pseudo-terminals and pnpm with pnpx alongside Node for delivery.
 
 ```bash
-npm test                 # about a minute; every test that sets a project up uses a real Board on a free port
-npm run test:delivery    # pack, publish to a local registry, install by name with npx, pnpx and npm -g
+npm ci --ignore-scripts
+npm test
+npm run test:delivery
+npm pack --dry-run --ignore-scripts
 ```
 
-| File | Covers |
-| --- | --- |
-| `test/setup.test.mjs` | Scripted setup across starting points, refusals, interruption, a Council played to closed |
-| `test/interactive.test.mjs` | Both presentations in-process, and one run in a real pseudo-terminal (`test/pty-run.py`) |
-| `test/talk.test.mjs` | Who is woken by what, questions, delivery in status, timing, outcome; both modes |
-| `test/return.test.mjs` | Restart, a port taken by another project, another round, kit versions, a missing runtime |
-| `test/launcher.test.mjs` | Swarm commands through both launcher forms and Node selection |
-| `test/protect.test.mjs` | Setup refusals and protection of existing files |
-| `test/rounds.test.mjs` | Keeping tasks and discussions within their Swarm round |
-| `test/git.test.mjs`, `test/council.test.mjs`, `test/submissions.test.mjs`, `test/board-watch.test.mjs` | Worktree fit, sealed submissions, report rules and releases, the watcher |
-| `test/runtime.test.mjs` | The package allowlist, notices and runtime staging |
+Tests create disposable projects and Board servers on loopback. The delivery check packs with npm, serves a temporary local registry, exercises npx, pnpx and global installation, then removes runner caches and tests the staged runtime. The [CI workflow](../../.github/workflows/ci.yml) tests Linux and macOS at the minimum Node version. Linux also checks upgrades from v0.1.0, live task readiness and package delivery.
 
-Two optional inputs widen the run. `HUDDLE_OLD_NODE=/path/to/node18` checks the message an unsupported Node gets. `--node-min-bin <dir>` (or `HUDDLE_NODE_MIN_BIN`) adds a delivery run on the minimum Node, 22.18.0.
-
-Tests never touch this checkout's own `.board/`. To try a change by hand, run `node /path/to/bin/huddle.mjs` in a scratch folder.
-
-The [CI workflow](../../.github/workflows/ci.yml) runs both commands on Linux at the minimum Node version. It uses a container with Node under `/usr/local/bin` so tests can simulate an environment without Node or npm on the system path.
+- Set `HUDDLE_OLD_NODE` to an unsupported Node executable and `HUDDLE_LEGACY_KIT` to a prepared v0.1.0 source tree to exercise compatibility. `HUDDLE_NODE_MIN_BIN` adds the minimum-version delivery run.
+- For separate local checks, run `node test/latency.mjs [kit-directory]` for a 20-post sample or `node test/readiness.mjs` for dependencies, restart and claim expiry. The opt-in `node test/soak.mjs` runs for six hours and restarts a disposable Board halfway through.
+- Test real hosts separately. Record the host version, folder, first and second turn, behavior after idle, disconnect recovery and manual fallback. Desktop checks need cold and warm starts, multiple drafts and a verified send. Use accounts and scratch projects approved for testing.
 
 ## Changing things safely
 
@@ -144,9 +111,7 @@ The [CI workflow](../../.github/workflows/ci.yml) runs both commands on Linux at
 
 ## Release
 
-The package is `@latentsignal/huddle` with one executable, `huddle`. Before publishing, run both test commands on macOS and Linux, including a delivery run on Node 22.18.0. The delivery test checks the tarball against the `files` list in `package.json`. Review `npm pack --dry-run` for anything that should stay private.
-
-The first release is manual. Once the package exists, configure a [trusted publisher](https://docs.npmjs.com/trusted-publishers/) on npm just before the first automated release. Select GitHub Actions, owner `latentsignal-org`, repository `huddle`, workflow filename `publish.yml`, and leave the environment blank. Allow staging only. Leave direct publishing and dist-tag management disabled. Complete the first release through this workflow within 48 hours of adding the publisher.
+Check the exact candidate on macOS and Linux, including minimum Node, packed installation, listener recovery and first-time Council and Swarm walkthroughs. Inspect the actual tarball and compare its inventory with `package.json`. Ship the README, runtime, skill, schemas, templates, license, notices and bundled dependencies. Keep repository docs, tests and local state outside the package.
 
 1. Merge the intended version in `package.json` and `package-lock.json` into `main`.
 2. In GitHub Actions, select [Publish (stage for npm approval)](https://github.com/latentsignal-org/huddle/actions/workflows/publish.yml) and run it on `main`. It runs CI first, then stages the package using GitHub OIDC. No npm token is needed.

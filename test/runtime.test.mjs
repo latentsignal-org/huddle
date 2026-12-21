@@ -15,7 +15,14 @@ it("publishes one bin and only allowlisted files", () => {
   assert.deepEqual(pkg.bundleDependencies.sort(), Object.keys(pkg.dependencies).sort());
   for (const version of Object.values(pkg.dependencies)) assert.match(version, /^\d+\.\d+\.\d+$/, "dependencies are pinned exactly");
   const files = kitFiles();
-  assert.ok(files.includes(path.join("bin", "huddle.mjs")));
+  const lock = JSON.parse(fs.readFileSync(path.join(KIT, "package-lock.json")));
+  assert.equal(lock.version, pkg.version);
+  assert.equal(lock.packages[""].version, pkg.version);
+  assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
+  for (const name of ["bin/huddle.mjs", "bin/board-watch.mjs", "bin/session.mjs", "lib/feed.mjs",
+    "lib/delivery.mjs", "lib/launch.mjs", "lib/run.mjs", "lib/tmux.mjs", "lib/terminal-child.mjs", "skills/swarm-board/SKILL.md", "templates/report.md"]) {
+    assert.ok(files.includes(name), name);
+  }
   assert.ok(files.includes("THIRD-PARTY-NOTICES.md"));
   assert.deepEqual(files.filter((f) => /^(test|docs|scripts|\.board|\.agents|\.claude|\.gemini|node_modules)\b/.test(f)), []);
 });

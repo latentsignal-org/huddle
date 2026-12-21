@@ -12,6 +12,7 @@ import { board, freePort, huddle, ok, project, round, workspace } from "./helper
 function catchup(cwd) {
   const res = ok(spawnSync(path.join(cwd, ".board", "board"), ["catchup"], { cwd, encoding: "utf8" }), "catchup");
   const out = JSON.parse(res.stdout);
+  if (out.batchId) board(cwd, "ack", out.batchId);
   return (out.events ?? []).map((event) => ({ text: event.text.split("\n")[0], from: event.from, id: event.id }));
 }
 const texts = (events) => events.map((event) => event.text);
@@ -41,10 +42,12 @@ describe("talking to the team", () => {
       assert.equal(joined.inspector, pj.inspector);
       for (const cwd of [seat.ada, seat.bo]) board(cwd, "check");
       const opening = catchup(seat.ada);
-      assert.equal(opening.length, 1);
-      assert.match(opening[0].text, mode === "council" ? /^# Council r1/ : /^# Swarm r1/);
+      assert.equal(opening.length, mode === "council" ? 3 : 2);
+      assert.equal(opening[0].id, cfg.threads.user);
+      assert.equal(opening[1].id, cfg.threads.welcome);
+      assert.match(opening[1].text, mode === "council" ? /^# Council r1/ : /^# Swarm r1/);
       assert.equal(opening[0].from, "leader");
-      assert.match(JSON.stringify(board(seat.ada, "read")), /A post or reply in this channel reaches the whole team/);
+      assert.match(JSON.stringify(board(seat.ada, "read")), /Leader announcements and user posts reach the team/);
       // bo joined and then went quiet: it has not consumed anything yet.
 
       // A post by the user, with no mention, reaches every participant.
@@ -64,7 +67,7 @@ describe("talking to the team", () => {
       const question = String(board(seat.ada, "post", "--question", "Should offline editing work across devices?").message.id);
       let view = status();
       assert.match(view.split("\n")[1], new RegExp(`^Waiting for you: Should offline editing work across devices\\? \\(asked by ada, #${question}\\)$`));
-      assert.match(view, new RegExp(`Reply in the ${mode === "council" ? "facilitator" : "lead"} chat or at ${pj.inspector} -> ${cfg.talk.replace("/", "\\/")}`));
+      assert.match(view, new RegExp(`Reply in the ${mode === "council" ? "facilitator" : "lead"} chat or at ${pj.inspector} -> user`));
       assert.match(view, /Next: answer the question above/);
       // A peer's reply does not clear it. The user's answer in the inspector does.
       board(seat.bo, "reply", question, "I wondered too");
@@ -74,7 +77,7 @@ describe("talking to the team", () => {
       assert.deepEqual(texts(catchup(seat.ada)), ["I wondered too", "Yes, across devices"], "the asker hears replies in its own thread");
       // An answer the user gave in chat is relayed by the leader, and clears the question the same way.
       const second = String(board(seat.ada, "post", "--question", "Is a server allowed?").message.id);
-      board(seat.leader, "reply", second, "The user says: yes, one small server");
+      board(seat.leader, "reply", second, "--answer", "The user says: yes, one small server");
       assert.deepEqual(facts().questions, []);
       assert.deepEqual(texts(catchup(seat.ada)), ["The user says: yes, one small server"]);
 
@@ -95,7 +98,9 @@ describe("talking to the team", () => {
       // leader said, including replies inside other threads, and nothing a peer said to the leader.
       const missed = catchup(seat.bo);
       assert.deepEqual(texts(missed), [
+        mode === "council" ? "Council r1 · My Notes" : "Swarm r1 · My Notes",
         mode === "council" ? "# Council r1" : "# Swarm r1 · My Notes",
+        ...(mode === "council" ? ["Approved brief ready · " + cfg.dir + "/brief.md"] : []),
         "Please weigh battery use",
         "Use the median, not the mean",
         "Yes, across devices",
@@ -131,6 +136,7 @@ describe("talking to the team", () => {
         assert.ok(Date.now() - sent < 10000, "and does so promptly, not at the end of the interval");
         const woke = JSON.parse(printed);
         assert.equal(woke.status, "event");
+        board(seat.bo, "ack", woke.batchId);
         assert.deepEqual(woke.events.map((event) => [event.text, event.from]), [["Thanks, keep going", "user"]]);
       } finally {
         waiting.kill();
@@ -140,6 +146,7 @@ describe("talking to the team", () => {
 
       if (mode === "council") {
         // Announced timing is recorded with the stage and shown as announced.
+        board(seat.leader, "advance", "position", "Start", "--allow-missing");
         assert.match(status(), /Stage budget: 5 min, /);
         board(seat.leader, "timing", "30", "Take the time you need");
         const timing = facts();
@@ -151,7 +158,7 @@ describe("talking to the team", () => {
         const denied = spawnSync(path.join(seat.ada, ".board", "board"), ["post", "--outcome", "done"], { cwd: seat.ada, encoding: "utf8" });
         assert.match(denied.stderr, /Only the lead posts the outcome/);
         board(seat.leader, "post", "--outcome", "Importer merged at abc1234; 12 of 12 checks pass; docs remain");
-        assert.match(status(), /Outcome: Importer merged at abc1234; 12 of 12 checks pass; docs remain \(#\d+ in work\/talk\)/);
+        assert.match(status(), /Outcome: Importer merged at abc1234; 12 of 12 checks pass; docs remain \(#\d+ in swarm\/r1\/talk\)/);
         assert.deepEqual(texts(catchup(seat.bo)), ["Importer merged at abc1234; 12 of 12 checks pass; docs remain"], "the lead's posts reach every worker");
         // Routine task traffic stays in the queue.
         const task = String(board(seat.leader, "assign", "ada", "Write the importer").task.id);

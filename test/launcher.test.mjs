@@ -57,12 +57,13 @@ describe("the checkout launcher", () => {
         branch: cfg.branches.maker, files_changed: ["piece.txt"], checks_passed: true,
         verification_commands: ["true"], metrics_summary: "1/1", summary: `Built the ${name} piece` };
       // Inline JSON, then a file, then standard input.
-      board(maker, "handoff", JSON.stringify(handoff));
+      const original = board(maker, "handoff", JSON.stringify(handoff));
       const file = path.join(base, `handoff-${name}.json`);
       fs.writeFileSync(file, JSON.stringify(handoff));
-      board(maker, "handoff", file);
+      assert.equal(board(maker, "handoff", file).message.id, original.message.id);
       const piped = run(maker, ["handoff", "-"], JSON.stringify(handoff));
       assert.equal(piped.status, 0, piped.stderr);
+      assert.equal(JSON.parse(piped.stdout).message.id, original.message.id);
       // JSON longer than a file name may be is still JSON, not a path to look up.
       const long = JSON.stringify({ ...handoff, summary: "Verified on every supported runtime. ".repeat(12) });
       assert.ok(long.length > 400);
@@ -78,7 +79,7 @@ describe("the checkout launcher", () => {
       board(maker, "claim", reviewId);
       board(maker, "complete", reviewId, "Reviewed");
       const thread = board(lead, "read", String(cfg.threads.handoffs));
-      assert.ok(thread.replies.filter((r) => r.text.includes(`Built the ${name} piece`)).length >= 3);
+      assert.equal(thread.replies.filter((r) => r.text.includes(`Built the ${name} piece`)).length, 1);
       board(maker, "post", `Progress from the ${name} form`);
       assert.match(JSON.stringify(board(lead, "read")), new RegExp(`Progress from the ${name} form`));
     }

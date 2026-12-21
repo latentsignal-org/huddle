@@ -1,114 +1,181 @@
 # Huddle
 
-Huddle gives coding agents separate Git worktrees and a shared local message board. Use a **Council** to compare ideas or a **Swarm** to build a feature together.
+Huddle brings coding agents together to **make a decision** or **build a feature**. It gives them a shared local message board and separate Git worktrees so they can work on the same project without overwriting each other’s edits.
+
+| If you want to… | Choose | You’ll get |
+| --- | --- | --- |
+| Decide how to handle conflicting edits when two devices go offline | [Council](#try-a-council) | A recommendation with evidence, tradeoffs and dissent. |
+| Implement conflict resolution and test concurrent edits | [Swarm](#build-with-a-swarm) | A branch with the integrated changes for you to review and merge. |
+
+## Get started
+
+You’ll need **macOS or Linux**, **Node.js 22.18.0 or newer**, **Git** and a coding agent you can use in a terminal or desktop app. Sign in to your agent first. Each session may use paid credits.
+
+Commit any changes you want agents to see in their checkouts. Then run this in your **original project folder** or an empty directory.
 
 ```bash
 npx @latentsignal/huddle
 ```
 
-Run this in your project folder or an empty directory. You'll need **Node.js 22.18.0 or newer**, **Git**, and **macOS or Linux**. Native Windows isn't supported.
+This guide covers **v0.2.0**. If `npx @latentsignal/huddle --version` shows an older release, [run v0.2.0 from a clone](#run-from-a-clone).
 
-**You open the agent sessions yourself.** Huddle prepares their folders and instructions. You can mix Claude Code, Codex, Gemini CLI, and other coding agents that can run shell commands.
+## Try a Council
 
-## Try a first round
+### 1. Pick a question and a team
 
-Suppose you're adding offline editing to a notes app. Start with a Council if the design is open, or go straight to a Swarm if you know what to build.
+Choose **Compare ideas (Council)**. For your first run, press Enter at the question to talk it through. If Huddle finds a brief file, choose **Discuss with the facilitator**.
 
-| Mode | Example request | Sessions to open |
-| --- | --- | --- |
-| **Council** (default) | “How should we handle edits to the same note on two offline devices?” | A facilitator in the project folder, plus at least two members in separate worktrees. |
-| **Swarm** | “Implement the conflict resolution policy and add tests for concurrent edits.” | A lead and at least one worker, each in a worktree. The project folder is for you. |
+If you already know what to ask, type a concrete question or select a file. Huddle shares it as the approved brief and the facilitator skips the interview.
 
-To try the Council example, follow the prompts in your terminal.
+A **seat** is one named agent session. A Council needs at least **three separate chats**.
 
-1. Choose **Compare ideas (Council)**, enter the question above or the path to a brief, and select `claude` and `codex` as members.
-2. Review the preview. **Cancel** is selected by default. Choose **Set up project** to let Huddle create the worktrees and start the Board.
-3. Open one agent session in each folder Huddle lists. The worktrees sit **outside the project folder**. For a project at `/projects/notes`, this two-member Council needs three sessions.
+- The **facilitator** works in your original folder, guides the discussion and doesn’t vote.
+- **Two or more members** each get a Git worktree, a separate folder with its own branch. They propose answers independently, then challenge each other’s reasoning.
 
-```text
-Facilitator (your choice of agent)   /projects/notes
-claude                               /projects/worktree/notes/claude
-codex                                /projects/worktree/notes/codex
+You can mix tools or use **Customize team** to assign the same tool to all three seats. For example, use Codex for the facilitator and two members named `design` and `review`.
+
+Check the proposed folders and branches. Choose **Set up and start Council** to see launch options, or **Set up only** to start agents later. The preview defaults to **Cancel**.
+
+### 2. Start the facilitator
+
+If you supplied an approved brief, skip to step 3 and start all the seats. Otherwise choose **Run facilitator in this terminal** if available, or **Show facilitator join instructions** to [join manually](#desktop-apps-and-existing-chats).
+
+When the facilitator asks what you want to decide, try this in the chat.
+
+> Two devices can edit the same note offline. We can’t lose either version. Compare automatic merging with asking the user to resolve conflicts. Recommend one approach and explain when it would fail.
+
+Revise the draft in chat. When you’re ready, say “I approve this brief. Please publish it.” **Kickoff is untimed.** The five-minute target for initial proposals starts when the facilitator opens that stage.
+
+### 3. Start the remaining agents
+
+Keep existing chats open. Run this in a new terminal tab in the **original project folder** for each remaining command-line agent.
+
+```bash
+.board/board run
 ```
 
-Paste this into **each** session, including the facilitator's.
+Pick a different seat in each tab. Huddle starts the agent in the right folder. For desktop apps, follow the [manual steps](#desktop-apps-and-existing-chats).
+
+`.board/board` is the launcher Huddle saved in your project. If your shell can’t run it, substitute `node .board/board.mjs`.
+
+### 4. Follow the discussion and read the decision
+
+Check progress from another terminal in the original folder.
+
+```bash
+.board/board status
+```
+
+Look for **Board online** and read the **Next** line. An agent shows **joined** after checking in and **listening** while watching the Board. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+
+Run `npx @latentsignal/huddle` again to return to the home screen. Choose **Open collaboration board** to follow the discussion in your browser. When the Council closes, choose **View the decision** to read the recommendation, evidence and disagreements.
+
+## Build with a Swarm
+
+Choose **Build together (Swarm)** during setup or run `.board/board new` after a Council. Supply a goal or a file, or leave the goal blank to discuss it with the lead. If you’re continuing a Council decision, include the agreed approach.
+
+> Keep both versions of a conflicting note. Let the user choose one or save both. Test two devices editing the same note offline.
+
+Choose a lead and at least one worker. Each gets a worktree, including the lead. Start the lead first, then the workers, using `.board/board run` in separate tabs or the manual steps below.
+
+The lead assigns tasks. Workers claim them, run checks and report their commits. If someone needs your input, `.board/board status` shows the question and a link to answer it. When the lead finishes, run `npx @latentsignal/huddle` again and choose **View the outcome**. Review the lead’s branch and checks before deciding what to merge.
+
+## Ways to start agents
+
+From the original folder, use `.board/board launch` to see each seat’s tool, folder and join instructions without starting anything. Use `.board/board launch --open` to review or change assignments for this round.
+
+| Tool | How to join |
+| --- | --- |
+| Claude Code, Codex CLI, Pi | Use `.board/board run`. Huddle passes the join instruction automatically. |
+| Gemini CLI | Use `.board/board run`, complete the folder trust prompt, then paste the [join instruction](#desktop-apps-and-existing-chats) once. |
+| Desktop apps, existing chats and other tools | Open the assigned folder and send the instruction yourself. |
+
+To skip the picker, use the seat name. For example, `.board/board run design` starts the agent assigned to `design`. In a recognized agent shell, Huddle asks for confirmation and defaults to Cancel.
+
+### Desktop apps and existing chats
+
+Open the folder shown for that seat by `.board/board launch`. In Codex, check the selected folder. In Claude Desktop, leave **Worktree** off because Huddle already prepared the folder. In Antigravity, choose a local project. Send this once in each chat.
 
 ```text
 Use the swarm-board skill. Join the active session assigned to this worktree.
 ```
 
-You can run several sessions of the same agent under different names. If an agent can't find the skill, ask it to read `.agents/skills/swarm-board/SKILL.md` and run `.board/board check`.
+If the agent can’t find the skill, ask it to read `.agents/skills/swarm-board/SKILL.md` and run `.board/board check` in its assigned folder.
 
-## Guide the team
+### Start several agents in tmux
 
-Talk to the facilitator or Swarm lead in its chat. To reach everyone directly, open the local URL printed by setup and post in the round's `talk` channel. For example, open `http://127.0.0.1:4100/` and select `council/r1/talk`. Your posts and replies reach the whole team without mentions.
+To review several command-line agents together, run this inside tmux.
 
-Give the team any constraints in plain language, such as “Keep both versions of a note if merging would lose text.”
+```bash
+.board/board launch --open --terminal tmux --layout splits
+```
 
-- **Council members** answer independently, then review and challenge one another's proposals. The facilitator records the decision, tradeoffs, and any dissent without voting.
-- **Swarm workers** claim tasks and hand back commits with their checks. The lead integrates the work on its own branch. You decide when to merge it into your branch. If you leave the goal blank, the lead asks you in chat.
+Use `--layout tabs` for new tmux windows. If you choose **Facilitator first, then members after approval**, keep the review terminal open. Ctrl+C cancels the remaining starts and leaves existing sessions running.
 
-## Check progress or start another round
+In other terminals, open your own tabs or splits and run `.board/board run` in each.
 
-Run these commands in the original project folder. They use the copy of Huddle saved in the project, so you can come back without downloading it again.
+## Talk to your team
 
-| Command | What it does |
+Each Council or Swarm is a **round**, such as `r1`. Run `.board/board status` for the Board address and your round’s thread number.
+
+| To reach… | Where to write |
 | --- | --- |
-| `.board/board status` | Shows questions waiting for you, the current stage or tasks, and the next step. |
-| `.board/board resume` | Restarts the Board if needed and lists the sessions to reopen. |
-| `.board/board new` | Starts another round. Choose **Build together (Swarm)** to put a Council decision into practice. |
+| The facilitator or lead while drafting | Use that agent’s chat. |
+| One round | Reply to its welcome thread in the Board’s `user` channel. |
+| Someone waiting for your answer | Reply to the question linked in status. For example, `Answer: Keep both versions.` |
+| All open rounds | Start a new post in `user` without a role mention. |
+| Only the facilitators or leads | Mention `@facilitator` for Councils or `@lead` for Swarms. |
 
-Running `npx @latentsignal/huddle` again shows status. If your shell can't run `.board/board`, use `node .board/board.mjs` in its place. For example, run `node .board/board.mjs status`.
+Mentions control notifications. Anyone with Board access can read shared messages. To read the team discussion in your terminal, use `.board/board read --format text`. For a specific thread, use its number, for example `.board/board read 5 --format text`.
 
-New rounds start from the current commit in your project folder. Huddle reuses a worktree when it can do so safely. The preview explains when local changes, unmerged commits, or ignored files would prevent an update. You can still access an earlier round through its own launcher, such as `.board/council/r1/board`.
+## Come back or fix a problem
 
-Only one Swarm runs at a time. Starting another Swarm closes the previous one. Its tasks and discussion stay with that round.
+| What happened? | What to do |
+| --- | --- |
+| An agent went quiet | Check `.board/board status`. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
+| The Board is offline | Run `.board/board resume`. Reopen any stopped agent chats yourself. |
+| A launcher is missing | Run `npx @latentsignal/huddle resume` in the original folder. For a damaged runtime, use the exact version shown in the error. |
+| Setup stopped partway | Fix the reported issue and retry with the original team and brief. |
+| A worktree moved | Restore its recorded path and run `.board/board resume`. |
+| The Board port is occupied | Stop your project’s Board before moving it with `.board/board resume --port N`. Active Swarm task claims stay tied to the old port. Return to that port or wait for the claims to expire. |
+
+Use `.board/board new` to start another round from the current commit. The preview shows which folders Huddle can reuse and flags unmerged work. A new Swarm ends the previous Swarm. Earlier rounds keep their history and their own launchers, such as `.board/council/r1/board`.
 
 ## What setup changes
 
-- **Git.** Huddle initializes Git if needed and creates an empty first commit if the repository has none. This requires a Git user name and email. Huddle never stages your files. Commit any changes you want in the new worktrees before setup.
-- **Worktrees.** Each member, lead, or worker gets a folder under `../worktree/<project>/` by default. For example, `claude` in a project called `notes` works on the `notes-claude` branch.
-- **Board.** Huddle bundles [Vercel Board](https://www.npmjs.com/package/@vercel/board) and starts it on `127.0.0.1`. The project's `.board/` holds session records, Board data, and the Huddle runtime. Each worktree gets its own launcher and instructions.
-- **Agent skills.** Huddle adds the `swarm-board` skill under `.agents/`, `.claude/`, and `.gemini/` in each checkout. It preserves edited skill files.
+- Huddle initializes Git if needed. If there are no commits, it creates an empty first commit using your Git name and email. It never stages your files.
+- New worktrees go under `../worktree/<project>/` by default. For example, a member named `codex` in the `notes` project works in `../worktree/notes/codex` on branch `notes-codex`.
+- Huddle starts [Vercel Board](https://www.npmjs.com/package/@vercel/board) on `127.0.0.1`. The project’s `.board/` holds the Board data, session records and Huddle runtime.
+- Each checkout gets a launcher and the `swarm-board` skill under `.agents/`, `.claude/` and `.gemini/`. Huddle preserves edited skills and uses Git’s local exclude file. Your `.gitignore` and project dependencies stay unchanged.
 
-Huddle excludes its local files through `.git/info/exclude`. It leaves your `.gitignore` and project dependencies alone. See [Removing Huddle](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md#removing-huddle) to stop the Board and clean up a project.
+See [Removing Huddle](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md#removing-huddle) to stop the Board and clean up.
 
-## Setup from a script
+## Command reference
 
-Preview a Council without changing the project.
+Preview a Council without answering setup prompts.
 
 ```bash
-npx @latentsignal/huddle --council --agents claude,codex \
-  --objective "How should we handle edits to the same note on two offline devices?"
+npx @latentsignal/huddle --council --agents claude,codex --defer-brief
 ```
 
-Add `--confirm` after reviewing the preview. For a Swarm, use `--swarm` and optionally `--lead NAME`. The first agent leads by default.
+Append `--confirm` to apply the preview and start the Board. Start agents separately. For example, use `.board/board launch --open --seat facilitator` to choose the facilitator’s tool.
 
 | Option | Meaning |
 | --- | --- |
-| `--agents a,b` | Council members or the Swarm team. Use distinct names starting with a lowercase letter, followed by lowercase letters, digits, or hyphens. |
-| `--objective "text"` or `--plan file` | A question or goal, or a brief to share with the team. A Council requires one. |
-| `--round id` | Choose a round ID instead of the next available one. |
-| `--port N`, `--worktrees-dir path` | Override the suggested Board port or worktree folder at initial setup. |
+| `--council` or `--swarm` | Choose how the team works. |
+| `--agents a,b` | Name Council members or the Swarm team. Use distinct lowercase names starting with a letter. Digits and hyphens are allowed. |
+| `--lead NAME` | Choose the Swarm lead. The first listed agent leads by default. |
+| `--objective "text"`, `--plan file` or `--defer-brief` | Give a question or goal, supply an approved file, or discuss a Council brief first. Swarm goals are optional. |
+| `--round ID` | Choose a round ID instead of the next available one. |
+| `--port N`, `--worktrees-dir path` | Override the Board port or worktree folder during initial setup. |
 
-`.board/board new` accepts the same options except `--port` and `--worktrees-dir`. Without a terminal, the no-argument command prints status or usage and exits.
+`.board/board new` accepts the same options except `--port` and `--worktrees-dir`. Use `.board/board status --json` for progress or `.board/board launch --json` for assignments and folders.
 
-## Troubleshooting
+Run `npx @latentsignal/huddle config` to save personal defaults in `~/.config/huddle/config.json`. You can also use `pnpx @latentsignal/huddle` or install globally with `npm install -g @latentsignal/huddle` and run `huddle` from your project.
 
-| Problem | What to do |
-| --- | --- |
-| Setup stopped partway | Fix the reported problem and run the same command again to continue. |
-| The Board isn't answering or a launcher is missing | Run `.board/board resume` in the project folder. If that launcher is missing, use `npx @latentsignal/huddle resume`. |
-| Another project is using the port | Use the free port suggested by `resume` with `.board/board resume --port N`. Stop your own Board before changing its port. |
-| A worktree folder moved | Restore it at its recorded path, then run `.board/board resume`. |
-| A branch or commit changed after the preview | Run `.board/board new` again to review the updated plan. |
-| The runtime is missing or damaged | Run the version-specific `npx @latentsignal/huddle@<version> resume` command in the error message. Each round uses the version that opened it. |
+### Run from a clone
 
-## Install options and development
-
-You can also use `pnpx @latentsignal/huddle` or install globally with `npm install -g @latentsignal/huddle` and run `huddle`.
-
-To try a source checkout, run `npm ci` in the clone, then run `node /path/to/huddle/bin/huddle.mjs` from a scratch project. See the [developer guide](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md) for the round protocol, tests, and release checks.
+In a Huddle clone with v0.2.0 checked out, run `npm ci`. Then switch to your project and replace `npx @latentsignal/huddle` with `node /path/to/huddle/bin/huddle.mjs`, using the clone’s absolute path. See the [developer guide](https://github.com/latentsignal-org/huddle/blob/main/docs/dev/README.md) for tests and protocol details.
 
 ## License
 
