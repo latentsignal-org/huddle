@@ -51,6 +51,7 @@ export async function run([dir, seat, action = "check", ...args]) {
     case "seal": {
       if (args.length < 2 || args.length > 3) throw Error("Use seal STAGE FILE.md [PROBE_DIR]");
       return locked(cfg.dir, "council", () => {
+        const phase = args[0]; // seal validates the requested stage under this lock.
         const digest = seal(cfg, seat, ...args);
         const result = call("post", cfg.log, seat + " sealed " + phase + " · " + digest.slice(0, 12),
           "--label", "sealed=" + phase, "--label", "digest=" + digest, "--no-sync",

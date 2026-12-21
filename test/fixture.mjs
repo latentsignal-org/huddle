@@ -17,6 +17,7 @@ export async function fixture({ kit = KIT, mode = "council", members = "ada,bo",
   const env = {
     HOME: home, PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(path.delimiter),
     LANG: "en_US.UTF-8", TMPDIR: base, GIT_CONFIG_NOSYSTEM: "1",
+    HUDDLE_TEST_LOG: path.join(base, "starts.jsonl"),
     GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "test@example.invalid",
     GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "test@example.invalid",
   };
@@ -62,11 +63,11 @@ export async function fixture({ kit = KIT, mode = "council", members = "ada,bo",
 }
 
 export function fakeAgent(f, name = "codex") {
-  f.env.HUDDLE_TEST_LOG = path.join(f.base, "starts.jsonl");
   return f.fake(name, [
     'const fs = require("node:fs")',
     'const { BOARD_PROFILE: profile, BOARD_URL: url, HUDDLE_TEST_LOG: log } = process.env',
     'fs.appendFileSync(log, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), profile, url, tty: !!process.stdin.isTTY }) + "\\n")',
+    'if (process.env.TEST_COUNT_INT) process.on("SIGINT", () => { console.log("Child interrupted"); setTimeout(() => process.exit(130), 300) })',
     'if (process.env.TEST_WAIT) { console.log("Interactive child ready"); process.stdin.resume() }',
     'if (process.env.TEST_READ) { console.log("First turn"); process.stdin.once("data", (data) => { console.log("Next turn " + data.toString().trim()); process.stdin.pause() }) }',
     'process.exitCode = Number(process.env.TEST_EXIT || 0)',

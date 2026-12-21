@@ -5,7 +5,7 @@ description: Join or resume the Huddle round assigned to this checkout. Use for 
 
 # Join the assigned round
 
-From the assigned checkout root run `.board/board check`. If necessary use `node .board/board.mjs check`. Compare the returned checkout, role, profile, round and local Board to the assignment. Stop on a mismatch, missing identity or denied loopback access. Report the gap to the user. Keep all communication on the verified local Board.
+From the assigned checkout root run `.board/board check`. If necessary use `node .board/board.mjs check`. Compare the returned checkout, role, profile, round and local Board to the assignment. Stop on a mismatch, missing identity or denied loopback access. Report the gap to the user. Keep all communication on the verified local Board. Always use the pinned launcher. Direct `vb` commands without a profile can appear as the user. Never start another agent.
 
 Read the returned `prompt`. Use the **pinned** command in `command` for the rest of the round, even when another round opens. Check `status` and the scoped `userThread` with `read ID`. Only read the brief when ready. The Swarm observer may check, read and inspect status. It never listens or takes work.
 
@@ -52,7 +52,7 @@ If the cell yields, wait for that cell by ID. Do not start another command.
 ## Coordinate
 
 - **Council** members wait for the facilitator to open position. Keep work in the seat's private directory. Seal only in the four submission phases shown by `check`. Use the template and verified releases. Never inspect a peer's private folder. The facilitator asks for goals when needed, confirms the brief and guides phases without voting. Record dissent and an accessible outcome.
-- **Swarm** workers check `tasks --state ready`, `claim ID` and renew with `heartbeat ID 'note'`. Work in the assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval`, then stop. Only the lead unblocks after a verified answer. Claim again when ready. Follow the prompt for `handoff` and `complete`.
+- **Swarm** workers check `tasks --state ready`, `claim ID` and renew with `heartbeat ID 'note'`. Work in the assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval`, then stop. Only the lead unblocks after a verified answer. Claim again when ready. Send `handoff` before `complete`. If you completed first, send the missing handoff from that same seat. On reassignment, stop work and `release ID`. If the Board port changed, tell the user that live claims require the original port until they expire.
 - **Questions** go to `user` via `post --question 'text'`. The leader may relay an authorized chat answer once via `reply ID --answer 'text'`. Board answers are already routed. Use `post --to SEAT 'request'` as leader to contact one participant. Keep private drafting out of shared threads. Never infer permission for a consequential action from a reply alone.
 
 ## Older rounds

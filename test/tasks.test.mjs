@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixture } from "./fixture.mjs";
-import { changeTask } from "../lib/tasks.mjs";
+import { freePort, ok, stop } from "./helpers.mjs";
+import { changeTask, taskState } from "../lib/tasks.mjs";
 import { boardCli } from "../lib/runtime.mjs";
 
 test("work follows the assignee through dependencies, claims, human blocks and handoffs", async (t) => {
@@ -43,7 +44,14 @@ test("work follows the assignee through dependencies, claims, human blocks and h
   refused(bo, "complete", second.id);
   refused(bo, "claim", second.id);
   refused(ada, "complete", second.id);
+  refused(ada, "heartbeat", second.id);
+  refused(ada, "handoff", JSON.stringify({ ...data, task_id: second.id }));
+  b(ada, "release", second.id);
+  b(bo, "claim", second.id);
+  refused(ada, "release", second.id);
+  b(bo, "release", second.id);
   b(boss, "reassign", second.id, "ada");
+  b(ada, "claim", second.id);
   const args = [second.id, "Which version?", "--kind", "needs_input"];
   const call = (...args) => {
     const out = f.command(ada, process.execPath, [boardCli().script, ...args, "--url", f.project.url, "--as", "ada", "--json"]);
@@ -52,6 +60,7 @@ test("work follows the assignee through dependencies, claims, human blocks and h
     return JSON.parse(out.stdout);
   };
   assert.throws(() => changeTask(c, call, "ada", "block", args), /lost question response/);
+  assert.match(f.raw(boss, ["unblock", second.id]).stderr, /Ask ada to retry block/);
   const blocked = b(ada, "block", ...args);
   assert.equal(b(ada, "block", ...args).question, blocked.question);
   assert.equal(call("read", c.user, "--label", "question=open").threads.length, 1);
@@ -73,4 +82,32 @@ test("work follows the assignee through dependencies, claims, human blocks and h
   assert.equal(b(ada, "tasks").tasks[0].message.task.state, "ready");
   b(boss, "handoff", JSON.stringify({ ...data, task_id: "integration", phase: "integration", branch: c.branches.boss, agent: "boss" }));
   assert.deepEqual(status().handoffs.map((h) => h.task_id), [first.id, "integration"]);
+});
+
+test("a claim survives a round trip to the original Board port and its holder can finish a missing handoff", async (t) => {
+  const f = await fixture({ mode: "swarm", members: "boss,ada,bo" });
+  t.after(f.cleanup);
+  const c = f.round;
+  const { boss, ada, bo } = c.roots;
+  const { id } = f.board(boss, "assign", "ada", "Build").task;
+  const original = f.project.port;
+  const next = await freePort();
+  f.board(ada, "claim", id);
+  stop(f.project.boardPid);
+  assert.match(ok(f.cli(["resume", "--port", String(next)])).stdout, /Live Swarm claims/);
+  assert.match(f.raw(ada, ["heartbeat", id]).stderr, /original Board port/);
+  stop(f.project.boardPid);
+  ok(f.cli(["resume", "--port", String(original)]));
+  f.board(ada, "heartbeat", id);
+  f.board(ada, "complete", id);
+  const report = (agent) => JSON.stringify({ task_id: id, agent, phase: "impl", commit_sha: c.baseline,
+    branch: c.branches[agent], files_changed: [], checks_passed: true, summary: "Finished" });
+  assert.equal(f.raw(bo, ["handoff", report("bo")]).status, 1);
+  const receipt = f.board(ada, "handoff", report("ada"));
+  assert.equal(f.board(ada, "handoff", report("ada")).message.id, receipt.message.id);
+});
+
+test("a damaged claim cannot schedule a hot loop", () => {
+  for (const claim of [null, {}, { until: "invalid" }])
+    assert.throws(() => taskState({ state: "claimed", claim }), /Invalid Board claim deadline/);
 });

@@ -7,7 +7,7 @@ import { after, describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { interactive, questionOrFile } from "../lib/interactive.mjs";
 import { locate } from "../lib/project.mjs";
-import { likelyBrief, suggestedTeam } from "../lib/setup.mjs";
+import { likelyBrief, suggestedTeam, suggestions } from "../lib/setup.mjs";
 import { wantsPlain } from "../lib/ui.mjs";
 import { HUDDLE, KIT, freePort, git, huddle, listing, project, round, workspace } from "./helpers.mjs";
 
@@ -60,7 +60,9 @@ describe("setup as a conversation", () => {
     const parent = path.dirname(dir);
     const before = listing(parent);
     let t = terminal();
-    let run = interactive(locate(dir), { input: t.input, output: t.output, plain: true });
+    // Concurrent setup suites may take the default port during the preview.
+    const suggest = async (here) => ({ ...await suggestions(here), port: await freePort() });
+    let run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "\n");
     await t.say("What would you like the Council to help you decide?", QUESTION + "\n");
     await t.say("Continue with this team", "\n");

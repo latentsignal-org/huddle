@@ -4,7 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { it } from "node:test";
 import { advance, announce, home, seal, timing } from "../lib/council.mjs";
-import { readTree } from "../lib/evidence.mjs";
+import { digest, readTree } from "../lib/evidence.mjs";
 import { filterMentionWarnings, mentionsProfile } from "../lib/mentions.mjs";
 
 const summary = "## Recommendation\nTest a second domain\n## Evidence\nLocal run\n## Counterexample\nNames changed\n## Reopen\nNew data";
@@ -156,5 +156,8 @@ it("releases probe bundles with the reports and detects a changed release", t =>
   for (const seat of cfg.seats) send(seat, "review");
   fs.chmodSync(path.join(released, "position-one.md"), 0o600);
   fs.writeFileSync(path.join(released, "position-one.md"), "tampered");
+  assert.throws(() => next("rebuttal"), /Released evidence changed/);
+  fs.chmodSync(released + ".sha256", 0o600);
+  fs.writeFileSync(released + ".sha256", digest(readTree(released, Infinity)));
   assert.throws(() => next("rebuttal"), /Released evidence changed/);
 });

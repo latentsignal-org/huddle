@@ -77,10 +77,11 @@ test("rich and plain picker require a choice, skip unavailable tools and fence a
 test("two terminals race for one Swarm lead. Interrupt reaches only the winning child", async (t) => {
   const f = await launchFixture(t, { mode: "swarm", members: "pi,bo" });
   const step = { expect: "Enter a number [1]", send: "\n", delay: 1.5 };
-  const a = f.pty(["run"], { steps: [step, { expect: "Interactive child ready", send: "\x03", delay: 1.8 }], env: { TEST_WAIT: "1" } });
+  const a = f.pty(["run"], { steps: [step, { expect: "Interactive child ready", send: "\x03", delay: 1.8 }], env: { TEST_WAIT: "1", TEST_COUNT_INT: "1" } });
   const b = f.pty(["run"], { local: true, steps: [{ ...step, delay: 2.0 }] });
   const [winner, loser] = await Promise.all([a, b]);
   assert.equal(winner.exit, 130, winner.output);
+  assert.equal(winner.output.match(/Child interrupted/g)?.length, 1, winner.output);
   assert.equal(loser.exit, 1, loser.output);
   assert.doesNotMatch(winner.output, /observer/);
   assert.match(winner.output, /Paste this/);
@@ -104,4 +105,18 @@ test("a missing or replaced launcher blocks the selected seat before verificatio
   const status = f.board(f.root, "status", "--json");
   assert.match(status.next, /Restore the original checkout and launcher for ada/);
   assert.doesNotMatch(status.seats.find((s) => s.name === "ada").recovery, /run ada/);
+});
+
+test("named launches in an agent shell default to cancel and a missing interpreter reports a failed start", async (t) => {
+  const f = await launchFixture(t, { mappings: { ada: codex } });
+  const cancelled = await f.pty(["run", "ada"], { env: { CODEX_THREAD_ID: "fixture" },
+    steps: [{ expect: "Enter a number [2]", send: "\n" }] });
+  assert.equal(cancelled.exit, 0, cancelled.output);
+  assert.deepEqual(f.starts(), []);
+  fs.writeFileSync(path.join(f.bin, "codex"), "#!/no/such/interpreter\n");
+  const failed = await f.pty(["run", "ada"]);
+  assert.equal(failed.exit, 1, failed.output);
+  assert.match(failed.output, /Could not start the CLI/);
+  const row = f.board(f.root, "status", "--json").seats.find((s) => s.name === "ada");
+  assert.deepEqual(row.launch.attempts.map((a) => a.status), ["failed"]);
 });

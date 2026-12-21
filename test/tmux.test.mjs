@@ -51,6 +51,8 @@ test("isolated tmux creates a window and a split with literal arguments and keep
     const child = await eventually(() => record(id), 5000, details);
     const { pane, ...actual } = child;
     assert.deepEqual(actual, { cwd: f.round.roots[id], profile: id, url: f.project.url, args, node: process.execPath, leaked: [] });
+    const output = ok(run("capture-pane", "-p", "-S", "-", "-t", pane)).stdout;
+    assert.doesNotMatch(output, /ExperimentalWarning|process\.execve/);
     assert.ok(panes().some((s) => s.startsWith(pane + "|") && s.endsWith("r1 · " + id)), details());
   }
   assert.equal(panes().length, 3, details());

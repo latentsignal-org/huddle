@@ -5,6 +5,8 @@ import path from "node:path";
 import { advance, load, publishBrief, timing } from "../lib/council.mjs";
 import { health, inbox, readDelivery } from "../lib/delivery.mjs";
 import { sha } from "../lib/evidence.mjs";
+import { writeProject } from "../lib/project.mjs";
+import { kickoffGuidance } from "../lib/setup.mjs";
 import { fixture, watchProcess } from "./fixture.mjs";
 import { freePort, ok, stop } from "./helpers.mjs";
 
@@ -123,10 +125,21 @@ test("lost publication responses reconcile to one announcement and one link with
   assert.deepEqual(timing(c, "kickoff"), {});
   assert.equal(status(f).phase, "kickoff");
   assert.throws(() => advance(c, "facilitator", "position", "changed", call, null, true), /original/);
+  const pending = call("read", c.talk).threads.find((row) => row.message.labels.phase === "position").message;
+  assert.ok(!f.board(member, "read").threads.some((row) => row.message.id === pending.id));
+  assert.match(f.raw(member, ["read", pending.id]).stderr, /pending/);
+  const resumed = Date.now();
   advance(load(c.dir), "facilitator", "position", "start", call, null, true);
+  assert.ok(Date.parse(timing(c, "position").due) >= resumed + 5 * 60000);
+  assert.equal(f.board(member, "read", pending.id).message.id, pending.id);
   assert.equal(receive().filter((item) => item.labels.phase === "position").length, 1);
   assert.deepEqual(receive(), []);
   assert.equal(call("read", c.talk).threads.filter((row) => row.message.labels.phase === "position").length, 1);
+  const record = path.join(c.dir, "_advances", "position.json");
+  fs.renameSync(record, record + ".saved");
+  assert.match(status(f).timingError, /opening record/);
+  fs.writeFileSync(record, "{");
+  assert.match(status(f).timingError, /Cannot read/);
 });
 
 for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcome with independent evidence and dissent", async (t) => {
@@ -167,6 +180,33 @@ for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcom
   assert.equal(result.phase, "closed");
   assert.equal(result.due, undefined);
   assert.match(result.outcome.body, /Reopen after/);
+  f.vb(null, "post", "user", "Later broadcast");
+  assert.deepEqual(status(f).lastFromUser, result.lastFromUser);
   assert.equal(f.raw(f.root, ["timing", "1", "hurry"]).status, 1);
   assert.equal(b(c.roots.ada, "wait").status, "closed");
+});
+
+test("explicit scoping requests defer the brief without swallowing concrete decisions", () => {
+  for (const ask of ["Interview me first", "Help me define the question.", "Please ask me about my goals first!"])
+    assert.ok(kickoffGuidance(ask), ask);
+  for (const ask of ["Help me decide between A and B", "Interview me first or survey users?", "Define the question for our survey"])
+    assert.ok(!kickoffGuidance(ask), ask);
+});
+
+test("a retry after round creation refuses changed choices before changing Git or pending state", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const c = f.round;
+  const pending = { mode: c.mode, round: c.round, members: c.seats, lead: null, assignments: c.assignments,
+    objective: "Compare designs", plan: null, deferBrief: false };
+  writeProject({ ...f.project, state: "setting-up", pending, current: null, rounds: {} });
+  const branches = () => ok(f.command(f.root, "git", ["branch", "--list"])).stdout;
+  const before = branches();
+  for (const [from, to] of [["ada,bo", "ada,cy"], ["Compare designs", "Changed"]]) {
+    assert.match(f.cli(f.setup.map((s) => s === from ? to : s)).stderr, /original team/);
+    assert.deepEqual(f.project.pending, pending);
+    assert.equal(branches(), before);
+  }
+  ok(f.cli(f.setup));
+  assert.equal(f.project.current, c.round);
 });

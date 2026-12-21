@@ -75,7 +75,7 @@ Use `post --question 'question'` for user input. A user can reply on the Board. 
 
 Members use the [report template](../../templates/report.md) and `seal STAGE FILE.md [DIR]` for the four submission phases. The facilitator uses `advance NEXT 'notice'`. `lib/council.mjs` and `lib/evidence.mjs` verify required submissions and publish complete release sets. The timer never advances a phase automatically.
 
-**Swarm.** The lead runs `assign WORKER [--needs ID] 'brief'`. Workers inspect `tasks --state ready`, `claim ID`, renew via `heartbeat ID 'note'` and work on their assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval` to stop. The lead checks the answer and any required approval before `unblock ID`. Claim again before resuming. Use `handoff FILE` for the commit and checks, then `complete ID`. The lead integrates on its own branch and uses `post --outcome 'text'`.
+**Swarm.** The lead runs `assign WORKER [--needs ID] 'brief'`. Workers inspect `tasks --state ready`, `claim ID`, renew via `heartbeat ID 'note'` and work on their assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval` to stop. The lead checks the answer and any required approval before `unblock ID`. Claim again before resuming. Use `handoff FILE` for the commit and checks, then `complete ID`. After reassignment the previous claimant can release the task. A worker who completed first can still attach evidence for that completed claim. Board stores claims by address, so release them before changing ports. To recover a live claim, stop the moved Board and resume on the original port with the same home directory, or wait for expiry and claim again. The lead integrates on its own branch and uses `post --outcome 'text'`.
 
 ## Removing Huddle
 
@@ -97,7 +97,7 @@ npm run test:delivery
 npm pack --dry-run --ignore-scripts
 ```
 
-Tests create disposable projects and Board servers on loopback. The delivery check packs with npm, serves a temporary local registry, exercises npx, pnpx and global installation, then removes runner caches and tests the staged runtime. The [CI workflow](../../.github/workflows/ci.yml) runs on Linux at the minimum Node version.
+Tests create disposable projects and Board servers on loopback. The delivery check packs with npm, serves a temporary local registry, exercises npx, pnpx and global installation, then removes runner caches and tests the staged runtime. The [CI workflow](../../.github/workflows/ci.yml) tests Linux and macOS at the minimum Node version. Linux also checks upgrades from v0.1.0, live task readiness and package delivery.
 
 - Set `HUDDLE_OLD_NODE` to an unsupported Node executable and `HUDDLE_LEGACY_KIT` to a prepared v0.1.0 source tree to exercise compatibility. `HUDDLE_NODE_MIN_BIN` adds the minimum-version delivery run.
 - For separate local checks, run `node test/latency.mjs [kit-directory]` for a 20-post sample or `node test/readiness.mjs` for dependencies, restart and claim expiry. The opt-in `node test/soak.mjs` runs for six hours and restarts a disposable Board halfway through.

@@ -39,7 +39,7 @@ Run these commands from the original project. If your shell can’t execute the 
 | `.board/board launch --open` | Reviews assignments and launch options. Add `--seat NAME` for one seat. Cancel is the default. |
 | `.board/board launch --open --terminal tmux --layout splits` | Inside tmux, reviews a group of CLI starts in new panes. Use `tabs` for new windows. |
 
-**CLI.** Huddle passes the join instruction to Claude Code, Codex and Pi. For Gemini CLI, finish folder trust and paste the instruction once. In any terminal you can open your own tabs or splits and use `.board/board run`. If you choose to start members after approval in tmux, keep the review terminal open. Ctrl+C cancels remaining starts and leaves opened sessions alone.
+**CLI.** Huddle passes the join instruction to Claude Code, Codex and Pi. For Gemini CLI, finish folder trust and paste the instruction once. In any terminal you can open your own tabs or splits and use `.board/board run`. When Huddle detects an agent shell, `run <seat>` asks for confirmation before starting a nested session. If you choose to start members after approval in tmux, keep the review terminal open. Ctrl+C cancels remaining starts and leaves opened sessions alone.
 
 **Desktop or existing chat.** Open the exact folder printed by `.board/board launch`. In Codex, verify the selected checkout. In Claude Desktop, leave Worktree off. In Antigravity, select a local project. Desktop launches are manual. Paste and send this instruction once in each assigned session, including a manually opened facilitator.
 

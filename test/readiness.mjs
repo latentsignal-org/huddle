@@ -16,6 +16,7 @@ const b = f.board;
 let stream;
 try {
   const first = b(boss, "assign", "ada", "Build").task.id;
+  const waiting = b(boss, "assign", "bo", "--needs", first, "Waiting").task.id;
   const task = b(boss, "assign", "bo", "--needs", first, "Review").task.id;
   b(ada, "claim", first);
   const opening = b(bo, "catchup");
@@ -38,6 +39,9 @@ try {
     b(bo, "ack", batch.batchId);
     assert.ok(elapsedMs < 2000, reason + " exceeded 2 seconds");
   }
+  await expectReady("dependency removed", () => f.vb("boss", "tasks", "needs", waiting, "--none"), waiting);
+  b(bo, "claim", waiting);
+  b(bo, "complete", waiting);
   await expectReady("cross-queue dependency", () => b(ada, "complete", first));
   b(bo, "claim", task);
   await expectReady("release", () => b(bo, "release", task));
@@ -65,7 +69,8 @@ try {
   b(bo, "claim", task);
   b(bo, "complete", task);
   const changes = b(boss, "catchup").items.filter((i) => i.kind === "task").map((i) => i.type);
-  for (const event of ["task.assigned", "task.blocked", "task.failed", "task.completed"]) assert.ok(changes.includes(event), event);
+  for (const event of ["task.blocked", "task.failed", "task.completed"]) assert.ok(changes.includes(event), event);
+  assert.ok(!changes.includes("task.assigned"), "lead must not receive its own reassignment");
   await pause(500);
   assert.deepEqual(readDelivery(box).pending, []);
   console.log("PASS V04 · no safety scan");

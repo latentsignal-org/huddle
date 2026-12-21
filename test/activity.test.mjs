@@ -38,6 +38,7 @@ test("roster, health, question, request delivery and replies have independent ev
   f.board(ada, "reply", request.threadId, "Starting now");
   assert.deepEqual(status().seats.find((s) => s.name === "ada").outstanding, [second.threadId]);
   const q = f.board(ada, "post", "--question", "Which tests?");
+  f.vb(null, "reply", q.threadId, "@lead Unit tests");
   f.vb("stranger", "reply", q.threadId, "All tests");
   f.vb(null, "reply", q.threadId, "Which ones exist?");
   assert.equal(status().questions[0].id, q.threadId);
