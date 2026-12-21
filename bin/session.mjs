@@ -16,7 +16,10 @@ async function run([root, action = "check", ...args]) {
   if (fs.realpathSync(process.cwd()) !== root) {
     throw Error("Run this from the checkout root, " + root + ". The current directory is " + process.cwd() + ".");
   }
-  if (action === "run" || action === "launch") {
+  const projectCommand = ["new", "resume", "status"].includes(action);
+  if (action === "run" || action === "launch" || (action === "status" && args.includes("--watch")) ||
+      action === "--help" || action === "-h" ||
+      (projectCommand && args.some((arg) => arg === "--help" || arg === "-h"))) {
     const { main } = await import("../lib/cli.mjs");
     return main([action, ...args], { cwd: root });
   }

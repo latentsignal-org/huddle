@@ -6,7 +6,7 @@ import { questionOrFile } from "../lib/interactive.mjs";
 import { locate } from "../lib/project.mjs";
 import { likelyBrief } from "../lib/setup.mjs";
 import { runVbJson } from "../lib/vb.mjs";
-import { board, freePort, git, huddle, listing, ok, project, round, workspace } from "./helpers.mjs";
+import { board, freePort, git, huddle, listing, ok, project, reviewDecision, round, workspace } from "./helpers.mjs";
 
 const QUESTION = "How should we support offline editing?";
 
@@ -108,6 +108,10 @@ describe("setup from flags", () => {
       board(dir, "advance", next, "Continue", ...timing);
       if (next === "evaluation") assert.match(ok(huddle(dir, ["status"])).stdout, /Stage timing \(announced\): 45 min, until /);
       if (next === "review") assert.match(ok(huddle(dir, ["status"])).stdout, /Stage budget: 10 min, until /);
+    }
+    for (const seat of cfg.seats) {
+      const root = cfg.roots[seat];
+      board(root, "ack", reviewDecision(root).batchId);
     }
     board(dir, "advance", "closed", "Decided");
     const talk = board(cfg.roots.ada, "read").threads.map((t) => t.message.text);

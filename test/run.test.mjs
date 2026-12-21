@@ -38,6 +38,9 @@ test("primary and project entry points give one child its own TTY, identity, pat
   const status = f.board(f.root, "status", "--json");
   assert.deepEqual(status.seats.map((s) => [s.joinedAt, s.launch.attempts.at(-1).status]),
     [[null, "requested"], [null, "failed"], [null, "requested"]]);
+  assert.match(first.output, /approval prompts/);
+  assert.deepEqual(status.seats.map((s) => s.state), ["awaiting_check_in", "check_launch", "awaiting_check_in"]);
+  assert.match(status.seats[0].recovery, /original chat/);
   const cancel = await f.pty(["run"], { steps: [{ expect: "Enter a number [4]", send: "\n" }] });
   assert.equal(cancel.exit, 0);
   assert.equal(f.starts().length, 3);

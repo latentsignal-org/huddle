@@ -3,7 +3,7 @@ import { test } from "node:test";
 import fs from "node:fs";
 import { fixture } from "./fixture.mjs";
 import { readJson, writeJson } from "../lib/project.mjs";
-import { acquire, acknowledge, checkpoint, dispatch, EXPIRY, health, heartbeat, inbox, readDelivery, release } from "../lib/delivery.mjs";
+import { acquire, acknowledge, checkpoint, dispatch, EXPIRY, PROCESSING_MS, health, heartbeat, inbox, readDelivery, release } from "../lib/delivery.mjs";
 
 async function boxes(t) {
   const f = await fixture({ prepare: false });
@@ -58,4 +58,28 @@ test("an interrupted write leaves the same batch, while a concurrent ack affects
   acknowledge(box, one.batchId);
   assert.deepEqual(readDelivery(box).pending, []);
   release(box, b.token);
+});
+
+test("processing bridges one-shot delivery and reattachment for a bounded interval", async (t) => {
+  const [box] = await boxes(t);
+  const { token } = acquire(box, "wait", "agy");
+  const batch = checkpoint(box, token, page(6)).pending[0];
+  dispatch(box, token, batch.batchId, () => {});
+  release(box, token);
+  const sent = Date.parse(readDelivery(box).pending[0].emittedAt);
+  assert.equal(health(box, sent + 20000).status, "processing");
+  assert.equal(health(box).active, false);
+  const next = acquire(box, "chunk", "codex");
+  dispatch(box, next.token, batch.batchId, () => {});
+  release(box, next.token);
+  assert.equal(health(box, sent + PROCESSING_MS).status, "not_listening");
+  const ack = acknowledge(box, batch.batchId);
+  assert.equal(health(box).status, "processing");
+  assert.equal(health(box).pending, 0);
+  assert.equal(health(box, Date.parse(ack.at) + PROCESSING_MS).status, "not_listening");
+  const stream = acquire(box, "listen", "claude");
+  const [more] = checkpoint(box, stream.token, page(7)).pending;
+  dispatch(box, stream.token, more.batchId, () => {});
+  release(box, stream.token);
+  assert.equal(health(box).status, "not_listening");
 });
