@@ -3,12 +3,12 @@
 // from the runtime the round was opened on.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { check } from "../lib/check.mjs";
+import { check, seatTool } from "../lib/check.mjs";
 import { listen, listeningCommands } from "./board-watch.mjs";
 import { fileURLToPath } from "node:url";
 import { post, read, reply } from "../lib/discussion.mjs";
 import { statSafe } from "../lib/project.mjs";
-import { connect, roundUrl, verifyCheckout } from "../lib/round.mjs";
+import { connect, roundErrorMessage, roundUrl, verifyCheckout } from "../lib/round.mjs";
 import { ended, load, roleOf } from "../lib/swarm.mjs";
 import { assign, changeTask, handoff, listTasks } from "../lib/tasks.mjs";
 import { resolveVbCommand } from "../lib/vb.mjs";
@@ -37,6 +37,7 @@ export async function run([dir, seat, action = "check", ...args]) {
     const { pinnedStatus } = await import("../lib/status.mjs");
     return pinnedStatus(cfg, seat, args);
   }
+  if (cfg.layout === 2 && !["check", "read", "tasks"].includes(action)) seatTool(cfg, seat);
   if (listeningCommands.includes(action)) {
     if (role === "observer") throw Error("The primary checkout observes and cannot listen. Use status or read.");
     return listen(cfg, seat, action, args);
@@ -120,7 +121,7 @@ export async function main(argv) {
     const result = await run(argv);
     if (result) console.log(JSON.stringify(result));
   } catch (error) {
-    console.error(error.message);
+    console.error(roundErrorMessage(error, argv[0]));
     process.exitCode = 1;
   }
 }

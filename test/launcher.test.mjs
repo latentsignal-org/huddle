@@ -124,6 +124,7 @@ describe("the checkout launcher", () => {
     fs.renameSync(runtime + ".gone", runtime);
     assert.equal(lost.status, 1);
     assert.equal(lost.stdout, "");
+    assert.ok(lost.stderr.includes("check read access to " + runtime));
     assert.match(lost.stderr, /runtime is missing/);
     assert.match(lost.stderr, /Run `npx @latentsignal\/huddle@\d+\.\d+\.\d+ resume` in .*tasks-app to restore it\./);
   });

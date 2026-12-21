@@ -48,13 +48,13 @@ Revise the draft in chat. When you’re ready, say “I approve this brief. Plea
 
 ### 3. Start the remaining agents
 
-Keep existing chats open. Run this in a new terminal tab in the **original project folder** for each remaining command-line agent.
+Keep existing chats open. Run this in a new terminal tab in the **original project folder** for each remaining agent that Huddle can start. For Antigravity and desktop apps, use the [manual steps](#desktop-apps-and-existing-chats).
 
 ```bash
 .board/board run
 ```
 
-Pick a different seat in each tab. Huddle starts the agent in the right folder. For desktop apps, follow the [manual steps](#desktop-apps-and-existing-chats).
+Pick a different seat in each tab. Huddle starts the agent in the right folder.
 
 `.board/board` is the launcher Huddle saved in your project. If your shell can’t run it, substitute `node .board/board.mjs`.
 
@@ -66,7 +66,11 @@ Check progress from another terminal in the original folder.
 .board/board status
 ```
 
-Look for **Board online** and read the **Next** line. An agent shows **joined** after checking in and **listening** while watching the Board. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+Look for **Board online** and read the **Next** line. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+
+- **Joined** means the agent checked in from its assigned folder. **Listening** means it has a live connection to the Board.
+- **Processing** gives a chat up to 30 seconds after receiving or acknowledging a batch to restart its listener. Give it a moment before intervening.
+- **Awaiting acknowledgment** names the members who still need to review the decision notice. Each member can post final dissent before acknowledging it. The facilitator can close once everyone has acknowledged.
 
 Run `npx @latentsignal/huddle` again to return to the home screen. Choose **Open collaboration board** to follow the discussion in your browser. When the Council closes, choose **View the decision** to read the recommendation, evidence and disagreements.
 
@@ -88,19 +92,23 @@ From the original folder, use `.board/board launch` to see each seat’s tool, f
 | --- | --- |
 | Claude Code, Codex CLI, Pi | Use `.board/board run`. Huddle passes the join instruction automatically. |
 | Gemini CLI | Use `.board/board run`, complete the folder trust prompt, then paste the [join instruction](#desktop-apps-and-existing-chats) once. |
-| Desktop apps, existing chats and other tools | Open the assigned folder and send the instruction yourself. |
+| Antigravity (`agy`), desktop apps, existing chats and other tools | Open the assigned folder and send the instruction yourself. |
 
 To skip the picker, use the seat name. For example, `.board/board run design` starts the agent assigned to `design`. In a recognized agent shell, Huddle asks for confirmation and defaults to Cancel.
 
 ### Desktop apps and existing chats
 
-Open the folder shown for that seat by `.board/board launch`. In Codex, check the selected folder. In Claude Desktop, leave **Worktree** off because Huddle already prepared the folder. In Antigravity, choose a local project. Send this once in each chat.
+1. Run `.board/board launch` in the original project folder and find the seat you want.
+2. Open the **exact folder beside that seat**. Only the Council facilitator uses the original folder. In Antigravity, open the member’s worktree as a local project. In Codex, check the selected folder. In Claude Desktop, leave **Worktree** off because Huddle already prepared one.
+3. Paste the instruction printed under that seat into its chat. It includes the round and seat name, for example `.board/council/r1/board check --seat agy --tool agy`. Use the values Huddle printed for you.
 
-```text
-Use the swarm-board skill. Join the active session assigned to this worktree.
-```
+If the agent can’t find the skill, ask it to read `.agents/skills/swarm-board/SKILL.md` and repeat the same instruction.
 
-If the agent can’t find the skill, ask it to read `.agents/skills/swarm-board/SKILL.md` and run `.board/board check` in its assigned folder.
+### If the agent asks for permission
+
+Each member needs its own worktree and access to a few shared resources in the original project. The join check verifies Git, connects to the project’s local Board and tries a temporary lock in the shared round folder. A sandbox can block these steps even when setup worked in your terminal.
+
+Review the paths in the error. Limit access to reading the project’s Git metadata and Huddle runtime and records, writing this round’s state (for example `.board/council/r1`), and connecting to the displayed `127.0.0.1` Board address. Repeat the seat’s join instruction in the same chat. Huddle leaves your agent’s permission settings unchanged.
 
 ### Start several agents in tmux
 
@@ -132,6 +140,7 @@ Mentions control notifications. Anyone with Board access can read shared message
 
 | What happened? | What to do |
 | --- | --- |
+| Seat or tool mismatch | Check the folder and assigned tool in `.board/board launch`. Open the correct folder, or review a deliberate tool change with `.board/board launch --open`. |
 | An agent went quiet | Check `.board/board status`. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
 | The Board is offline | Run `.board/board resume`. Reopen any stopped agent chats yourself. |
 | A launcher is missing | Run `npx @latentsignal/huddle resume` in the original folder. For a damaged runtime, use the exact version shown in the error. |

@@ -2,8 +2,8 @@
 // A council seat's commands for one round. The round launcher imports this
 // file from the runtime the round was opened on.
 import fs from "node:fs";
-import { verifyCheckout } from "../lib/round.mjs";
-import { check } from "../lib/check.mjs";
+import { roundErrorMessage, verifyCheckout } from "../lib/round.mjs";
+import { check, seatTool } from "../lib/check.mjs";
 import { listen, listeningCommands } from "./board-watch.mjs";
 import { fileURLToPath } from "node:url";
 import { post, read, reply } from "../lib/discussion.mjs";
@@ -11,8 +11,8 @@ import { routedWarnings } from "../lib/mentions.mjs";
 import { locked } from "../lib/state.mjs";
 import { advance, announce, connect, current, load, permissions, publishBrief, RULES, seal } from "../lib/council.mjs";
 
-const USE = "Use check [--tool TOOL], read [ID], status, listen, catchup, wait, chunk, ack BATCH, brief FILE|-, post [--question] 'text', reply ID 'text', seal STAGE FILE.md [DIR], " +
-  "advance NEXT_PHASE 'notice' [--minutes N] or timing MINUTES 'notice'";
+const USE = "Use check [--seat NAME] [--tool TOOL], read [ID], status, listen, catchup, wait, chunk, ack BATCH, brief FILE|-, post [--question] 'text', reply ID 'text', seal STAGE FILE.md [DIR], " +
+  "advance NEXT_PHASE 'notice'|- [--minutes N] or timing MINUTES 'notice'";
 
 export async function run([dir, seat, action = "check", ...args]) {
   const cfg = load(dir);
@@ -21,6 +21,7 @@ export async function run([dir, seat, action = "check", ...args]) {
     const { pinnedStatus } = await import("../lib/status.mjs");
     return pinnedStatus(cfg, seat, args);
   }
+  if (cfg.layout === 2 && !["check", "read"].includes(action)) seatTool(cfg, seat);
   if (listeningCommands.includes(action)) {
     return listen(cfg, seat, action, args);
   }
@@ -65,8 +66,12 @@ export async function run([dir, seat, action = "check", ...args]) {
       const at = args.indexOf("--minutes");
       if (at !== -1 && !args[at + 1]) throw Error("Give --minutes a value.");
       const minutes = at === -1 ? null : args.splice(at, 2)[1];
-      if (args.length !== 2 || args[1].startsWith("-")) throw Error("Use advance NEXT_PHASE 'notice' [--minutes N] [--allow-missing]");
-      return routedWarnings(advance(cfg, seat, args[0], args[1], call, minutes, allowMissing), cfg, cfg.seats, args[1]);
+      if (!lead) throw Error("Only the facilitator advances with a notice");
+      if (args.length !== 2 || (args[1] !== "-" && args[1].startsWith("-"))) {
+        throw Error("Use advance NEXT_PHASE 'notice'|- [--minutes N] [--allow-missing]");
+      }
+      const notice = args[1] === "-" ? fs.readFileSync(0, "utf8").trimEnd() : args[1];
+      return routedWarnings(advance(cfg, seat, args[0], notice, call, minutes, allowMissing), cfg, cfg.seats, notice);
     }
     default: throw Error(USE);
   }
@@ -77,7 +82,7 @@ export async function main(argv) {
     const result = await run(argv);
     if (result) console.log(JSON.stringify(result));
   } catch (error) {
-    console.error(error.message);
+    console.error(roundErrorMessage(error, argv[0]));
     process.exitCode = 1;
   }
 }

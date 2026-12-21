@@ -54,12 +54,14 @@ Use `post --question 'question'` for user input. A user can reply on the Board. 
 
 ### Listening from an agent
 
-1. From the assigned checkout, run `.board/board check`. Read the prompt and use the pinned command it returns. Choose the actual host with `check --tool claude|codex|gemini|agy|pi` if needed. Observers use `read` and `status`.
+1. Use the seat’s printed join prompt in its assigned checkout. The pinned `check --seat NAME --tool TOOL` verifies the expected seat and tool. A participant’s real check also tests shared lock access from a linked worktree before recording a join. Setup verification and observers skip this write. Observe with `read` and `status`.
 2. Follow the recipe in [the bundled skill](../../skills/swarm-board/SKILL.md). Use one attached `listen` stream, a one-shot `wait`, or `chunk` for bounded waits. A quiet chunk exits 2 and should be rearmed while the round is open. Inspect exit 0 for a batch or closure. Investigate exit 1. Use `catchup` when returning manually.
 3. Read each indicated thread with `read ID`. JSON is the default. `read`, `wait` and `catchup` also accept `--format text`. Check prior effects before handling a replay. After handling or durably recording the work, issue `ack BATCH` using the exact returned ID. Reading, posting and sealing never acknowledge a new-format batch.
-4. Verify the listener in `status --json`. If the host cannot return a completion to an idle chat, tell the user to resume that chat. Older launchers without a recipe use their original consuming commands and have no `ack`.
+4. While the round is open, immediately reattach a one-shot listener using the returned `restartCommand` after running `ackCommand`. Verify the listener in `status --json`. If the host cannot return a completion to an idle chat, tell the user to resume that chat. Older launchers without a recipe use their original consuming commands and have no `ack`.
 
-`bin/board-watch.mjs` keeps one read-only SDK feed, with event selection in `lib/feed.mjs` and ownership, checkpoints and replay in `lib/delivery.mjs`. A notification means a batch is available. It cannot prove a model received it, read it or acted on it.
+`bin/board-watch.mjs` keeps one read-only SDK feed, with event selection in `lib/feed.mjs` and ownership, checkpoints and replay in `lib/delivery.mjs`. The listener reports a host only when its process has an unambiguous tool marker. Markers are hints and cannot authenticate an agent. A disagreement with the assignment appears as `tool_mismatch` in Council readiness.
+
+After a one-shot batch, `processing` counts toward readiness and prevents another launch for up to 30 seconds after first emission or acknowledgment. A replay does not renew this grace period. The listener’s `active` field still reports whether it has a live lease. A notification means a batch is available. It cannot prove a model received it, read it or acted on it.
 
 ## Round protocol
 
@@ -71,7 +73,7 @@ Use `post --question 'question'` for user input. A user can reply on the Board. 
 | Evaluation | 20 | Test the proposals independently. Positions and evaluations open together at review. |
 | Review | 10 | Attempt a counterexample for each peer under a third-level heading with the seat name. |
 | Rebuttal | 10 | Read released reviews and address objections. |
-| Decision | 5 | Review rebuttals and record dissent. The facilitator closes with `advance closed 'outcome'`. |
+| Decision | 5 | Review rebuttals and post dissent before acknowledging the decision notice. The facilitator checks `decision.pending` in `status --json` and reads dissent before closing with `advance closed 'outcome'` or `advance closed -` from stdin. Every member must acknowledge the notice. |
 
 Members use the [report template](../../templates/report.md) and `seal STAGE FILE.md [DIR]` for the four submission phases. The facilitator uses `advance NEXT 'notice'`. `lib/council.mjs` and `lib/evidence.mjs` verify required submissions and publish complete release sets. The timer never advances a phase automatically.
 

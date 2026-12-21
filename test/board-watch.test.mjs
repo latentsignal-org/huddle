@@ -43,6 +43,8 @@ test("ignore self and peer chatter, route intermediate mentions and thread repli
     f.board(bo, "reply", topic, "Another reply");
     await child.wait((s) => s.done);
     assert.equal(await child.closed, 0, child.detail());
+    assert.equal(JSON.parse(child.stdout).restartCommand, ".board/council/r1/board wait --max-wait 20000ms");
+    assert.equal(health(inbox(f.round, "ada")).status, "processing");
     assert.deepEqual(JSON.parse(child.stdout).events.map((e) => e.text), ["Another reply"]);
   } finally { await child.stop(); }
 });

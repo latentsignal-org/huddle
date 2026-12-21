@@ -6,7 +6,7 @@ import { health, inbox } from "../lib/delivery.mjs";
 import { facilitatorHandoff } from "../lib/run.mjs";
 import { watchProcess } from "./fixture.mjs";
 import { launchFixture, codex } from "./launch-fixture.mjs";
-import { ok, stop } from "./helpers.mjs";
+import { ok, reviewDecision, stop } from "./helpers.mjs";
 
 const enter = (expect, send = "\n") => ({ expect, send });
 const steps = [enter("What would you like to do?"), enter("What would you like the Council to help you decide?"),
@@ -77,6 +77,10 @@ test("blank first run without a global command hands off once, then home follows
       b(c.roots[name], "seal", stage, file);
     }
     b(f.root, "advance", next, "Continue");
+  }
+  for (const name of c.seats) {
+    const root = c.roots[name];
+    b(root, "ack", reviewDecision(root, b).batchId);
   }
   b(f.root, "advance", "closed", "Choose CSV.\nDissent recorded. Reopen after a pilot.");
   const closed = await f.pty([], { steps: [enter("View the decision")] });

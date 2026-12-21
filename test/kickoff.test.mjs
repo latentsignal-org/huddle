@@ -8,7 +8,7 @@ import { sha } from "../lib/evidence.mjs";
 import { writeProject } from "../lib/project.mjs";
 import { kickoffGuidance } from "../lib/setup.mjs";
 import { fixture, watchProcess } from "./fixture.mjs";
-import { freePort, ok, stop } from "./helpers.mjs";
+import { freePort, ok, reviewDecision, stop } from "./helpers.mjs";
 
 const status = (f) => JSON.parse(ok(f.cli(["status", "--json"])).stdout);
 const report = (name, phase) => "## Recommendation\n" + phase + " " + name + "\n## Evidence\nObserved locally\n## Counterexample\n### " +
@@ -174,8 +174,24 @@ for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcom
     if (phase === "position") assert.equal(fs.existsSync(path.join(c.dir, "released")), false);
   }
   assert.equal(f.raw(c.roots.ada, ["seal", "decision", source]).status, 1);
+  const close = (input) => f.raw(f.root, ["advance", "closed", "-"], { input });
+  const outcome = "Choose A. Here's ada's dissent.\nSee released/review. Reopen after the pilot.";
+  assert.match(close(" \n").stderr, /notice/);
+  assert.match(close(outcome).stderr, /Waiting for ada, bo to acknowledge decision/);
+  const ada = reviewDecision(c.roots.ada, b);
+  const bo = reviewDecision(c.roots.bo, b);
+  const { decision } = status(f);
+  assert.deepEqual(decision.pending, c.seats);
+  assert.ok(ada.items.some((item) => item.messageId === decision.id));
   b(c.roots.ada, "post", "Dissent: coverage is incomplete.");
-  b(f.root, "advance", "closed", "Choose A. Dissent from ada. See released/review. Reopen after the pilot.");
+  b(c.roots.ada, "ack", ada.batchId);
+  assert.match(close(outcome).stderr, /Waiting for bo to acknowledge/);
+  assert.equal(fs.existsSync(path.join(c.dir, "_advances/closed.json")), false);
+  assert.deepEqual(status(f).decision.pending, ["bo"]);
+  b(c.roots.bo, "ack", bo.batchId);
+  const closed = JSON.parse(ok(close(outcome + "\n")).stdout);
+  assert.equal(closed.message.text, "closed · " + outcome);
+  assert.equal(b(f.root, "advance", "closed", outcome).message.id, closed.message.id);
   const result = status(f);
   assert.equal(result.phase, "closed");
   assert.equal(result.due, undefined);

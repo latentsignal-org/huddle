@@ -87,6 +87,16 @@ export function board(cwd, ...args) {
   return res.stdout.trim() ? JSON.parse(res.stdout.split("\n")[0]) : null;
 }
 
+// Replaying an older stream batch may take more than one catchup.
+export function reviewDecision(root, run = board) {
+  for (;;) {
+    const batch = run(root, "catchup");
+    assert.ok(batch.batchId, "expected the decision notice");
+    if (batch.items.some((item) => item.labels?.phase === "decision")) return batch;
+    run(root, "ack", batch.batchId);
+  }
+}
+
 export const project = (primary) => JSON.parse(fs.readFileSync(path.join(primary, ".board", "project.json"), "utf8"));
 export const round = (primary, mode, id) => JSON.parse(fs.readFileSync(path.join(primary, ".board", mode, id, "config.json"), "utf8"));
 

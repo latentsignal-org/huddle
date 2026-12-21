@@ -6,9 +6,8 @@ import { setTimeout as pause } from "node:timers/promises";
 import { parseDurationMs } from "../lib/cli-args.mjs";
 import { acknowledge, acquire, checkpoint, dispatch, heartbeat, HEARTBEAT, inbox, readDelivery, release } from "../lib/delivery.mjs";
 import { readerFor, reconcile, routePage, verifySeat } from "../lib/feed.mjs";
-import { readJoin } from "../lib/round.mjs";
 import { readRecord } from "../lib/state.mjs";
-import { batchText, outputFormat } from "../lib/text.mjs";
+import { batchText, detectedTool, outputFormat } from "../lib/text.mjs";
 import { display } from "../lib/tools.mjs";
 
 export const listeningCommands = ["listen", "wait", "chunk", "catchup", "ack"];
@@ -94,7 +93,7 @@ export async function listen(cfg, seat, action, args) {
   const started = Date.now();
   const deadline = started + duration;
   const parent = process.ppid;
-  const { token } = acquire(box, action, readJoin(box.home)?.tool ?? "unknown");
+  const { token } = acquire(box, action, detectedTool() ?? "unknown");
   const stop = new AbortController();
   const signals = ["SIGINT", "SIGHUP", "SIGTERM"];
   const terminate = () => stop.abort(Error("Listener session ended. Rejoin to recover pending work."));
@@ -131,7 +130,10 @@ export async function listen(cfg, seat, action, args) {
     check();
     if (sent.has(batch.batchId)) return false;
     const written = dispatch(box, token, batch.batchId, (saved) => {
-      output(stream ? notice(saved, replayed) : text ? batchText(saved, replayed) : JSON.stringify(asJson(saved, replayed, fields())));
+      if (stream) return output(notice(saved, replayed));
+      const restartCommand = action === "catchup" ? null : box.command + " " + action +
+        (args.length ? " " + args[0] + " " + duration + "ms" : "") + (text ? " --format text" : "");
+      output(text ? batchText(saved, replayed, restartCommand) : JSON.stringify(asJson(saved, replayed, { ...fields(), restartCommand })));
     }, closed);
     if (written) {
       sent.add(batch.batchId);

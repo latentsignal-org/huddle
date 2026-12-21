@@ -51,7 +51,10 @@ test("read-only v1 export and project entry agree, without private content or im
     ["pi", "pi", "cli"], ["bo", "agy", "existing"], ["cy", null, "manual"],
   ]);
   for (const s of pkg.seats) {
-    assert.deepEqual([s.profile, s.label, s.joinPrompt], [s.seat, "r1 · " + s.seat, JOIN]);
+    assert.deepEqual([s.profile, s.label], [s.seat, "r1 · " + s.seat]);
+    if (s.promptDelivery === "paste") {
+      assert.ok(s.joinPrompt.includes(".board/council/r1/board check --seat " + s.seat + (s.tool ? " --tool " + s.tool : "")));
+    } else assert.equal(s.joinPrompt, JOIN);
     assert.equal(s.cwd, s.seat === "facilitator" ? f.root : path.join(folder, s.seat));
     assert.deepEqual([s.launchStatus, s.checkedIn, s.blocked], [null, false, false], JSON.stringify(s));
   }

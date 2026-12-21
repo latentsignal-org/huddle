@@ -3,7 +3,16 @@ import { test } from "node:test";
 import path from "node:path";
 import { fixture } from "./fixture.mjs";
 import { KIT, ok } from "./helpers.mjs";
-import { humanLines, ref, wantsLinks } from "../lib/text.mjs";
+import { detectedTool, humanLines, ref, wantsLinks } from "../lib/text.mjs";
+
+test("listener host detection treats missing or conflicting markers as unknown", () => {
+  assert.equal(detectedTool({}), null);
+  assert.equal(detectedTool({ AI_AGENT: "true" }), null);
+  assert.equal(detectedTool({ CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli" }), "claude");
+  assert.equal(detectedTool({ CODEX_THREAD_ID: "123", AGY_AGENT: "1" }), null);
+  assert.equal(detectedTool({ GEMINI_CLI: "1" }), "gemini");
+  assert.equal(detectedTool({ PI_CODING_AGENT: "1" }), "pi");
+});
 
 test("terminal links are restricted to verified local numeric IDs and human TTY output", () => {
   const inspector = "http://127.0.0.1:5151/";
@@ -57,6 +66,8 @@ test("text reads link replies to their root and text waits retain every referenc
     assert.ok(first.includes("cursor " + item.eventCursor));
   }
   assert.ok(first.includes(saved.ackCommand));
+  assert.ok(first.includes(".board/council/r1/board wait --max-wait 5000ms --format text"));
+  assert.equal(saved.restartCommand, null);
   assert.doesNotMatch(first, /\x1b/);
   const retry = ok(f.raw(ada, ["catchup", "--format", "text"])).stdout;
   assert.ok(retry.includes(saved.ackCommand));

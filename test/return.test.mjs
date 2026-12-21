@@ -94,7 +94,9 @@ describe("coming back", () => {
     assert.equal(facts().submitted, null, "what only the Board knows is not guessed");
     const unreachable = launcher(cfg.roots.ada, ["read"]);
     assert.equal(unreachable.status, 1);
-    assert.match(unreachable.stderr, new RegExp(`is not answering\\. Start it again with \\.board/board resume in ${dir}`));
+    assert.ok(unreachable.stderr.includes(pj.url + " is not answering."));
+    assert.match(unreachable.stderr, /loopback access/);
+    assert.ok(unreachable.stderr.includes("start it again with .board/board resume in " + dir));
     assert.match(launcher(cfg.roots.ada, ["resume"]).stderr, new RegExp(`Resume the project from its primary checkout: run \\.board/board resume in ${dir}`));
 
     // Resume from the project's own launcher: no package needed.

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { fixture } from "./fixture.mjs";
+import { pathToFileURL } from "node:url";
+import { health, inbox } from "../lib/delivery.mjs";
+import { writeJson } from "../lib/project.mjs";
+import { fixture, watchProcess } from "./fixture.mjs";
 import { git, KIT, ok } from "./helpers.mjs";
 import { readJoin } from "../lib/round.mjs";
 
@@ -28,6 +31,7 @@ test("check distinguishes a recipe from verified wake and leaves the observer re
     assert.equal(result.status, 0, result.stderr);
     const batch = JSON.parse(result.stdout);
     assert.ok(batch.items.length > 0);
+    if (method === "chunk") assert.equal(batch.restartCommand, ".board/swarm/r1/board chunk --chunk 1000ms");
   }
   assert.equal(f.raw(bo, ["check", "--tool", "unknown"]).status, 1);
 });
@@ -65,6 +69,11 @@ test("pinned commands cannot join, consume or post from another checkout or bran
   const f = await fixture();
   t.after(f.cleanup);
   const { ada, bo } = f.round.roots;
+  f.board(f.root, "check", "--tool", "claude");
+  assert.match(f.raw(f.root, ["check", "--tool", "agy"]).stderr, /facilitator's folder/);
+  assert.equal(readJoin(f.round.dir).tool, "claude");
+  f.board(f.root, "check", "--seat", "facilitator", "--tool", "agy");
+  assert.equal(readJoin(f.round.dir).tool, "agy");
   const home = path.join(ada, ".board/council/r1");
   const pinned = path.join(home, "board");
   for (const args of [["check"], ["catchup"], ["post", "unexpected"]]) {
@@ -81,4 +90,88 @@ test("pinned commands cannot join, consume or post from another checkout or bran
   assert.doesNotMatch(JSON.stringify(f.board(f.root, "read")), /unexpected/);
   git(ada, "switch", f.round.branches.ada);
   assert.equal(f.board(ada, "check").seat, "ada");
+});
+
+test("a misplaced member cannot join, listen or act as facilitator, and listener host comes from the process", async (t) => {
+  const f = await fixture({ members: "codex,agy", prepare: false });
+  t.after(f.cleanup);
+  const mappings = {
+    facilitator: { tool: "claude", interface: "cli" },
+    agy: { tool: "agy", interface: "cli" },
+  };
+  writeJson(path.join(f.home, ".config/huddle/config.json"), { mappings });
+  const setup = ok(f.cli(f.setup)).stdout;
+  const { dir, roots } = f.round;
+  const instruction = ".board/council/r1/board check --seat agy --tool agy";
+  for (const output of [setup, ok(f.cli(["launch"])).stdout, ok(f.cli(["status"])).stdout]) {
+    assert.ok(output.includes(roots.agy), output);
+    assert.ok(output.includes(instruction), output);
+    assert.match(output, /IsDaemon false.*ackCommand.*restartCommand/);
+  }
+  const agy = f.board(roots.agy, "status", "--json").launch.find((row) => row.seat === "agy");
+  assert.equal(agy.folder, roots.agy);
+  assert.equal(agy.manualCli, false);
+  assert.ok(agy.joinPrompt.includes(instruction));
+  const chair = f.board(f.root, "check", "--seat", "facilitator", "--tool", "claude");
+  assert.equal(chair.recipe.tool, "claude");
+  const saved = readJoin(dir);
+  const wrong = f.raw(f.root, ["check", "--tool", "agy"]);
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /Tool mismatch.*facilitator.*claude/);
+  assert.ok(wrong.stderr.includes(roots.agy));
+  assert.match(f.raw(f.root, ["check", "--seat", "agy", "--tool", "agy"]).stderr, /Seat mismatch/);
+  assert.match(f.raw(roots.agy, ["check", "--seat", "agy", "--seat", "agy"]).stderr, /Use check/);
+  f.env.AGY_AGENT = "1";
+  for (const args of [["check"], ["catchup"], ["advance", "position", "oops", "--allow-missing"]]) {
+    assert.match(f.raw(f.root, args).stderr, /Tool mismatch/);
+  }
+  assert.equal(f.board(roots.agy, "check", "--seat", "agy").recipe.tool, "agy");
+  const batch = f.board(roots.agy, "wait", "--max-wait", "5s");
+  const processing = f.board(f.root, "status", "--json");
+  assert.equal(processing.seats.find((row) => row.name === "agy").listener.status, "processing");
+  assert.equal(processing.readiness.gaps.some((gap) => gap.name === "agy"), false);
+  assert.equal(processing.launch.find((row) => row.seat === "agy").busy, true);
+  f.board(roots.agy, "ack", batch.batchId);
+  assert.deepEqual(readJoin(dir), saved);
+  assert.equal(fs.existsSync(path.join(dir, "facilitator.json")), false);
+  delete f.env.AGY_AGENT;
+  // Reproduce a polluted session left by a previous client.
+  writeJson(path.join(dir, "_session.json"), { ...saved, tool: "agy" });
+  f.env.CLAUDECODE = "1";
+  const stream = watchProcess(f.start(f.root, ["listen"]));
+  try {
+    await stream.wait(() => health(inbox(f.round, "facilitator")).status === "listening");
+    const status = f.board(f.root, "status", "--json");
+    assert.equal(status.seats[0].listener.host, "claude");
+    assert.deepEqual(status.seats[0].toolMismatch, { expected: "claude", observed: "agy" });
+    assert.ok(status.readiness.gaps.some((g) => g.name === "facilitator" && g.status === "tool_mismatch"));
+    assert.match(ok(f.cli(["status"])).stdout, /tool mismatch.*agy.*facilitator/);
+    assert.equal(f.board(f.root, "check").recipe.tool, "claude");
+    assert.equal(readJoin(dir).tool, "claude");
+  } finally { await stream.stop(); }
+});
+
+test("a member must be able to create the shared lock before check records a join", async (t) => {
+  const f = await fixture();
+  t.after(f.cleanup);
+  const { dir, roots } = f.round;
+  const home = path.join(roots.ada, ".board/council/r1");
+  // Restrict writes even when running as root in CI. Exercise the seat
+  // check directly so a network denial cannot mask the filesystem failure.
+  const module = pathToFileURL(path.join(f.round.runtime, "lib/check.mjs"));
+  const result = f.command(roots.ada, process.execPath, [
+    "--permission", "--allow-fs-read=*", "--allow-fs-write=" + roots.ada, "--allow-child-process",
+    "--input-type=module", "--eval", `import { check } from ${JSON.stringify(module.href)};
+      import fs from "node:fs";
+      const cfg = JSON.parse(fs.readFileSync(0, "utf8"));
+      try { check(cfg, "ada", "member", [], { phase: "kickoff" }); }
+      catch (error) { console.error(error.message); process.exitCode = 1; }`,
+  ], { input: JSON.stringify(f.round) });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /shared round lock.*check --seat ada/);
+  assert.ok(result.stderr.includes(dir));
+  assert.equal(readJoin(home), null);
+  assert.equal(f.board(roots.ada, "check").seat, "ada");
+  assert.ok(readJoin(home).joinedAt);
+  assert.equal(fs.readdirSync(dir).some((name) => name.startsWith("_probe-")), false);
 });
