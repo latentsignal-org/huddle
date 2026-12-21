@@ -8,7 +8,7 @@ Rank the options and state what would change for the user or developer.
 
 ## Evidence
 
-Distinguish observed, reported and untested claims. Include the control, versions, command, effort, failures, human evidence and limits. Use the shared labeling policy. Record any offline model, inputs, settings, time and usage cost.
+Label each claim **observed** when checked directly, **reported** when citing a source, or **untested** when verification remains open. Include the control, versions, command, effort, failures, human evidence and limits. Use the shared labeling policy. Record any offline model, inputs, settings, time and usage cost.
 
 ## Counterexample
 

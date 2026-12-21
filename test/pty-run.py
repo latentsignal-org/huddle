@@ -21,7 +21,7 @@ def main():
         os.close(master)
         os.close(slave)
         os.chdir(spec["cwd"])
-        env = dict(os.environ)
+        env = {} if spec.get("clean") else dict(os.environ)
         for key in spec.get("unset", []):
             env.pop(key, None)
         env.update(spec.get("env", {}))
@@ -62,12 +62,12 @@ def main():
             resize(step["resize"])
             time.sleep(0.3)
         if "send" in step:
-            time.sleep(0.1)
+            time.sleep(step.get("delay", 0.1))
             os.write(master, step["send"].encode())
     if status is None:
         pump(None, spec.get("exit_timeout", 20.0))
     if status is None:
-        os.kill(pid, 9)
+        os.killpg(pid, 9)
         os.waitpid(pid, 0)
     after = termios.tcgetattr(master)
     json.dump({

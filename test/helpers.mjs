@@ -5,6 +5,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { ownServer } from "../lib/board-server.mjs";
 import { fileURLToPath } from "node:url";
 
 export const KIT = fileURLToPath(new URL("..", import.meta.url));
@@ -46,7 +47,10 @@ export function workspace() {
     },
     cleanup() {
       for (const root of roots) {
-        for (const pidFile of find(root, "serve.pid")) stop(Number(fs.readFileSync(pidFile, "utf8")));
+        for (const pidFile of find(root, "serve.pid")) {
+          const primary = path.dirname(path.dirname(pidFile));
+          if (path.basename(path.dirname(pidFile)) === ".board") stop(ownServer(primary)?.pid);
+        }
         fs.rmSync(root, { recursive: true, force: true });
       }
     },

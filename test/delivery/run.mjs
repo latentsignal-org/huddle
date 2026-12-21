@@ -24,6 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnRegistry } from "./registry.mjs";
+import { noGlobal } from "./no-global.mjs";
 
 const KIT = fileURLToPath(new URL("../..", import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(path.join(KIT, "package.json"), "utf8"));
@@ -82,6 +83,8 @@ function cleanEnv(home, PATH, registry) {
     HOME: home,
     TMPDIR: process.env.TMPDIR ?? os.tmpdir(),
     LANG: "en_US.UTF-8",
+    COREPACK_ENABLE_NETWORK: "0",
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
     npm_config_cache: path.join(home, "npm-cache"),
     npm_config_userconfig: path.join(home, ".npmrc"),
     npm_config_update_notifier: "false",
@@ -166,6 +169,19 @@ async function scenario(name, { registry, tools, start }) {
     assert.equal(check(fs.realpathSync(project), "check").role, "observer");
     assert.equal(check(worker, "check").seat, "beta");
     assert.equal(check(worker, "tasks").tasks.length, 0);
+    const manifest = () => JSON.parse(ok(sh("node", [".board/board.mjs", "launch", "--json"], { cwd: project, env }), name + " Node fallback").stdout);
+    const team = manifest();
+    assert.deepEqual(team.seats.map((s) => s.profile), ["alpha", "beta"]);
+    assert.equal(team.version, 1);
+    assert.equal(team.seats[1].cwd, worker);
+    assert.ok(team.seats.every((s) => !s.blocked));
+    check(cfg.roots.alpha, "post", "--to", "beta", "Offline delivery");
+    const replay = check(worker, "catchup");
+    assert.ok(replay.events.some((e) => e.text === "Offline delivery"));
+    assert.equal(check(worker, "catchup").batchId, replay.batchId);
+    check(worker, "ack", replay.batchId);
+    assert.equal(check(worker, "catchup").status, "caught-up");
+    assert.match(fs.readFileSync(path.join(worker, ".agents/skills/swarm-board/SKILL.md"), "utf8"), /catchup/);
     const status = ok(sh(path.join(project, ".board", "board"), ["status"], { cwd: fs.realpathSync(project), env }), `${name}: status`).stdout;
     assert.match(status, /^Swarm r1 · no tasks yet · Board online/);
 
@@ -178,15 +194,26 @@ async function scenario(name, { registry, tools, start }) {
     assert.match(ok(launcher(primary, ".board/board", "status"), `${name}: status offline`).stdout, /Board offline \(showing saved records\)/);
     assert.match(ok(launcher(primary, ".board/board", "resume"), `${name}: resume`).stdout, /^Board started again on /);
     boards.push(JSON.parse(fs.readFileSync(path.join(project, ".board", "project.json"), "utf8")).boardPid);
-    const second = ok(launcher(primary, ".board/board", "new", "--council", "--agents", "alpha,beta", "--objective", "Second round", "--confirm"), `${name}: new`);
+    const second = ok(launcher(primary, ".board/board", "new", "--council", "--agents", "alpha,beta", "--defer-brief", "--confirm"), `${name}: new`);
     assert.match(second.stdout, /^Council r2 ready/);
     assert.deepEqual(fs.readdirSync(runtimeBase).filter((entry) => !entry.startsWith(".")), [pkg.version], "still one staged runtime");
-    assert.match(fs.readFileSync(path.join(worker, ".board", "council", "r2", "prompt.md"), "utf8"), /independent member/);
+    assert.match(fs.readFileSync(path.join(worker, ".board", "council", "r2", "prompt.md"), "utf8"), /work independently/);
     const now = check(worker, "check");
     assert.deepEqual([now.mode, now.round, now.seat], ["council", "r2", "beta"]);
     const first = JSON.parse(ok(launcher(worker, ".board/swarm/r1/board", "check"), `${name}: first round's launcher`).stdout.split("\n")[0]);
     assert.deepEqual([first.mode, first.round, first.seat], ["swarm", "r1", "beta"]);
     assert.equal(check(primary, "check").role, "facilitator");
+    assert.equal(manifest().briefStatus, "awaiting_user");
+    assert.equal(now.brief, null);
+    const approved = "# Approved once\r\n\r\nEvaluate the offline recovery path.\r\n";
+    const announced = JSON.parse(ok(sh(".board/board", ["brief", "-"], { cwd: primary, env, input: approved }), name + " approved brief").stdout);
+    assert.equal(fs.readFileSync(announced.brief, "utf8"), approved);
+    assert.equal(check(primary, "brief", announced.brief).id, announced.id);
+    const ready = manifest();
+    assert.deepEqual([ready.briefStatus, ready.phase], ["ready", "kickoff"]);
+    assert.equal(JSON.stringify(ready).includes("Evaluate the offline recovery path"), false);
+    assert.ok(ready.seats.every((s) => !s.blocked));
+    assert.match(fs.readFileSync(path.join(runtime, "templates/report.md"), "utf8"), /[Ee]vidence/);
     record.result = "PASS";
     record.board = JSON.parse(fs.readFileSync(path.join(runtime, "node_modules", "@vercel", "board", "package.json"), "utf8")).version;
   } catch (err) {
@@ -206,15 +233,18 @@ async function main() {
     const allowed = [...pkg.files.map((f) => f.replace(/\/+$/, "")), "package.json", "README.md", "LICENSE", "node_modules"];
     const stray = info.files.map((f) => f.path).filter((file) => !allowed.some((a) => file === a || file.startsWith(a + "/")));
     assert.deepEqual(stray, [], "files outside the allowlist");
+    // Keep repository-only material out even if the allowlist is widened.
+    assert.deepEqual(info.files.filter(({ path }) => /^(?:docs|test|scripts|\.github)\//.test(path)), []);
     assert.equal(info.name, "@latentsignal/huddle");
     assert.deepEqual(Object.keys(pkg.bin), ["huddle"]);
     console.log(`packed ${info.filename}: ${info.entryCount} files, ${(info.size / 1e6).toFixed(1)} MB, ${info.bundled.length} bundled packages`);
 
     // 2. Publish to the local registry.
+    assert.match(registry.url, /^http:\/\/127\.0\.0\.1:\d+\/$/, "only use the local registry");
     const pubHome = path.join(work, "publisher");
     const pubEnv = cleanEnv(pubHome, [nodeBin, "/usr/bin", "/bin"].join(path.delimiter), registry);
     ok(sh("npm", ["publish", tarball, "--registry", registry.url, "--access", "public"], { cwd: work, env: pubEnv }), "npm publish");
-    console.log(`published ${info.name}@${info.version} to ${registry.url}`);
+    console.log(`Loaded ${info.name}@${info.version} into the disposable registry at ${registry.url}`);
 
     // 3. Install by scoped name in clean environments.
     const real = (name) => fs.realpathSync(path.join(nodeBin, name));
@@ -223,6 +253,14 @@ async function main() {
       tools: { node: real("node"), npm: real("npm"), npx: real("npx") },
       start: ({ env, cwd, setupArgs }) => sh("npx", ["--yes", "@latentsignal/huddle", ...setupArgs], { env, cwd }),
     });
+    if (!only || only === "npx") {
+      const base = path.join(work, "first council");
+      const home = path.join(base, "home");
+      const bin = path.join(base, "bin");
+      const env = cleanEnv(home, toolPath(bin, { node: real("node"), npm: real("npm"), npx: real("npx") }), registry);
+      noGlobal({ base, bin, env, boards, caches: () => packageCaches(home) });
+      console.log("npx blank Council, project-local picker, named start and home passed");
+    }
     await scenario("pnpx", {
       registry,
       tools: { node: real("node"), pnpm: real("pnpm"), pnpx: real("pnpx") },

@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import fs from "node:fs";
+import path from "node:path";
+import { advance, load, publishBrief, timing } from "../lib/council.mjs";
+import { health, inbox, readDelivery } from "../lib/delivery.mjs";
+import { sha } from "../lib/evidence.mjs";
+import { fixture, watchProcess } from "./fixture.mjs";
+import { freePort, ok, stop } from "./helpers.mjs";
+
+const status = (f) => JSON.parse(ok(f.cli(["status", "--json"])).stdout);
+const report = (name, phase) => "## Recommendation\n" + phase + " " + name + "\n## Evidence\nObserved locally\n## Counterexample\n### " +
+  (name === "ada" ? "bo" : "ada") + "\nEdge case\n## Reopen\nMore evidence\n";
+
+test("a blank Council defers the brief deliberately and never starts a clock or launch at setup", async (t) => {
+  const f = await fixture({ prepare: false, args: ["--defer-brief"] });
+  t.after(f.cleanup);
+  for (const args of [[], ["--defer-brief", "--plan", "draft"], ["--defer-brief", "--objective", "question"],
+    ["--objective", " "], ["--defer-brief=false"]]) {
+    assert.equal(f.cli(["--council", "--agents", "ada,bo", ...args, "--confirm"]).status, 1);
+  }
+  assert.equal(f.cli(["--swarm", "--defer-brief", "--confirm"]).status, 1);
+  const preview = ok(f.cli(f.setup.slice(0, -1)));
+  assert.match(preview.stdout, /Discuss with the facilitator/);
+  assert.equal(fs.existsSync(path.join(f.root, ".board")), false);
+  ok(f.cli(f.setup));
+  const c = f.round;
+  const chair = f.root;
+  const { ada } = c.roots;
+  assert.equal(c.briefStatus, "awaiting_user");
+  assert.equal(c.briefSHA256, undefined);
+  assert.equal(fs.existsSync(path.join(c.dir, "brief.md")), false);
+  const before = status(f);
+  assert.equal(before.phase, "kickoff");
+  assert.equal(before.due, undefined);
+  assert.equal(before.submitted, null);
+  assert.ok(before.seats.every((s) => s.joinedAt === null));
+  const member = f.board(ada, "check");
+  assert.equal(member.brief, null);
+  assert.ok(!member.permissions.some((p) => p.startsWith("seal")));
+  const leader = f.board(chair, "check");
+  assert.match(fs.readFileSync(leader.prompt, "utf8"), /What would you like the Council to help you decide, and what would a useful answer look like\?/);
+  for (const [cwd, ...args] of [[ada, "brief", "-"], [chair, "brief", "-"], [chair, "brief", "missing"],
+    [chair, "timing", "5", "Now"], [ada, "seal", "kickoff", "draft"], [ada, "seal", "position", "draft"],
+    [chair, "advance", "position", "go", "--allow-missing"], [ada, "advance", "position", "go"]]) {
+    assert.equal(f.raw(cwd, args, { input: " \n" }).status, 1, args.join(" "));
+  }
+  const input = "# Confirmed\r\n\r\nRevised decision 🛠️\r\n";
+  const ready = JSON.parse(ok(f.raw(chair, ["brief", "-"], { input })).stdout);
+  assert.equal(ready.briefSHA256, sha(input));
+  assert.equal(fs.readFileSync(ready.brief, "utf8"), input);
+  assert.equal(f.board(chair, "brief", ready.brief).id, ready.id);
+  assert.equal(f.raw(chair, ["brief", "-"], { input: "changed" }).status, 1);
+  assert.equal(status(f).due, undefined);
+  assert.match(f.raw(chair, ["advance", "position", "go"]).stderr, /Missing joins bo.*--allow-missing/);
+  const announcement = f.board(chair, "advance", "position", "go", "--allow-missing");
+  assert.match(announcement.message.text, /Proceeding with warning/);
+  const opened = status(f);
+  assert.equal(opened.minutes, 5);
+  assert.equal(opened.phase, "position");
+  f.board(chair, "advance", "position", "go", "--allow-missing");
+  assert.equal(status(f).due, opened.due);
+  assert.match(f.raw(chair, ["advance", "evaluation", "go"]).stderr, /Waiting for ada/);
+  const batch = f.board(ada, "catchup");
+  assert.equal(batch.items.filter((item) => item.labels.brief || item.labels.brief_link).length, 1);
+  const file = path.join(ada, "draft");
+  fs.writeFileSync(file, report("ada", "position"));
+  f.board(ada, "seal", "position", file);
+  assert.deepEqual(readDelivery(inbox(f.round, "ada")).pending.map((b) => b.batchId), [batch.batchId]);
+  assert.equal(f.board(ada, "catchup").batchId, batch.batchId);
+  assert.match(f.raw(chair, ["advance", "evaluation", "go"]).stderr, /Waiting for bo/);
+  fs.appendFileSync(ready.brief, "tamper");
+  assert.match(f.raw(ada, ["check"]).stderr, /pinned digest/);
+  assert.match(f.cli(["status"]).stderr, /pinned digest/);
+});
+
+test("lost publication responses reconcile to one announcement and one link with fixed bytes", async (t) => {
+  const f = await fixture({ args: ["--objective", "Ask me about my goals"] });
+  t.after(f.cleanup);
+  const c = f.round;
+  assert.equal(c.setup.kind, "guidance");
+  assert.equal(c.briefStatus, "awaiting_user");
+  const body = Buffer.from("# Approved\n\nExact bytes\n");
+  const newPort = await freePort();
+  stop(f.project.boardPid);
+  ok(f.cli(["resume", "--port", String(newPort)]));
+  assert.notEqual(c.inspector, f.project.inspector);
+  const call = (...args) => f.vb("facilitator", ...args);
+  const lose = (what) => (...args) => {
+    const response = call(...args);
+    if (args[0] === what) throw Error("lost " + what);
+    return response;
+  };
+  const member = c.roots.ada;
+  const receive = () => {
+    const batch = f.board(member, "catchup");
+    if (batch.batchId) f.board(member, "ack", batch.batchId);
+    return batch.events;
+  };
+  receive();
+  for (const step of ["post", "reply"]) {
+    assert.throws(() => publishBrief(c, "facilitator", body, lose(step)), /lost/);
+    assert.deepEqual(receive(), [], "an uncommitted brief must not wake a member");
+    const partial = status(f);
+    assert.equal(partial.phase, "kickoff");
+    assert.equal(partial.briefStatus, "publishing");
+    assert.match(partial.next, /Finish publishing/);
+    assert.throws(() => publishBrief(c, "facilitator", Buffer.from("different"), call), /differs/);
+    assert.equal(f.raw(f.root, ["advance", "position", "go", "--allow-missing"]).status, 1);
+  }
+  publishBrief(c, "facilitator", body, call);
+  assert.equal(receive().filter((item) => item.labels.brief).length, 1);
+  assert.deepEqual(receive(), []);
+  assert.equal(call("read", c.talk).threads.filter((row) => row.message.labels.brief).length, 1);
+  const links = call("read", c.threads.user).replies;
+  assert.equal(links.length, 1);
+  assert.ok(links[0].text.includes(f.project.inspector + "activity?thread=" + f.round.threads.brief));
+  assert.throws(() => advance(c, "facilitator", "position", "start", lose("post"), null, true), /lost/);
+  f.board(f.root, "post", "--to", "ada", "Separate question");
+  const before = receive();
+  assert.ok(before.some((i) => i.text.includes("Separate question")));
+  assert.equal(before.some((i) => i.labels.phase === "position"), false);
+  assert.deepEqual(timing(c, "kickoff"), {});
+  assert.equal(status(f).phase, "kickoff");
+  assert.throws(() => advance(c, "facilitator", "position", "changed", call, null, true), /original/);
+  advance(load(c.dir), "facilitator", "position", "start", call, null, true);
+  assert.equal(receive().filter((item) => item.labels.phase === "position").length, 1);
+  assert.deepEqual(receive(), []);
+  assert.equal(call("read", c.talk).threads.filter((row) => row.message.labels.phase === "position").length, 1);
+});
+
+for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcome with independent evidence and dissent", async (t) => {
+  const f = await fixture({ prepare: false, args: kind === "file" ? ["--plan", "choice.md"] : ["--defer-brief"] });
+  const streams = [];
+  t.after(async () => { for (const stream of streams) await stream.stop(); f.cleanup(); });
+  const bytes = Buffer.from("# Choose a format\r\n\r\nKeep original bytes.\r\n");
+  const source = path.join(f.root, "choice.md");
+  fs.writeFileSync(source, bytes);
+  ok(f.cli(f.setup));
+  const c = f.round;
+  const b = f.board;
+  if (kind === "deferred") b(f.root, "brief", source);
+  assert.deepEqual(fs.readFileSync(source), bytes);
+  for (const [seat, root] of Object.entries(c.roots)) {
+    const check = b(root, "check");
+    assert.deepEqual(fs.readFileSync(check.brief), bytes);
+    assert.equal(check.baseline, c.baseline);
+    const stream = watchProcess(f.start(root, ["listen"]));
+    streams.push(stream);
+    await stream.wait(() => health(inbox(c, seat)).status === "listening");
+  }
+  b(f.root, "advance", "position", "Start");
+  for (const stream of streams) await stream.stop();
+  for (const [phase, next] of [["position", "evaluation"], ["evaluation", "review"], ["review", "rebuttal"], ["rebuttal", "decision"]]) {
+    for (const seat of c.seats) {
+      const file = path.join(c.roots[seat], ".board/council/r1/private", phase + ".md");
+      fs.writeFileSync(file, report(seat, phase));
+      b(c.roots[seat], "seal", phase, file);
+    }
+    b(f.root, "advance", next, "Continue");
+    if (phase === "position") assert.equal(fs.existsSync(path.join(c.dir, "released")), false);
+  }
+  assert.equal(f.raw(c.roots.ada, ["seal", "decision", source]).status, 1);
+  b(c.roots.ada, "post", "Dissent: coverage is incomplete.");
+  b(f.root, "advance", "closed", "Choose A. Dissent from ada. See released/review. Reopen after the pilot.");
+  const result = status(f);
+  assert.equal(result.phase, "closed");
+  assert.equal(result.due, undefined);
+  assert.match(result.outcome.body, /Reopen after/);
+  assert.equal(f.raw(f.root, ["timing", "1", "hurry"]).status, 1);
+  assert.equal(b(c.roots.ada, "wait").status, "closed");
+});

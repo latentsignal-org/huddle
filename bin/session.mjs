@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { locate, readJson } from "../lib/project.mjs";
 
 async function run([root, action = "check", ...args]) {
@@ -15,6 +15,10 @@ async function run([root, action = "check", ...args]) {
   if (!ctx || ctx.root !== root) throw Error(`${path.join(root, ".board", "context.json")} does not describe this folder. Run setup again from the project's primary checkout.`);
   if (fs.realpathSync(process.cwd()) !== root) {
     throw Error("Run this from the checkout root, " + root + ". The current directory is " + process.cwd() + ".");
+  }
+  if (action === "run" || action === "launch") {
+    const { main } = await import("../lib/cli.mjs");
+    return main([action, ...args], { cwd: root });
   }
   if (action === "status" || action === "resume" || action === "new") {
     const located = locate(root);
@@ -38,6 +42,10 @@ async function run([root, action = "check", ...args]) {
   }
   const launcher = ctx.command + ".mjs";
   if (!fs.existsSync(launcher)) throw Error(`This folder's session launcher is missing: ${launcher}. Run .board/board resume in ${ctx.primary}.`);
+  // Preserve the host's PID, signals and pipe for a long-lived listener.
+  if (["wait", "chunk", "listen", "catchup"].includes(action) && process.argv[2] === action) {
+    return import(pathToFileURL(launcher).href);
+  }
   const child = spawnSync(process.execPath, [launcher, action, ...args], { stdio: "inherit" });
   if (child.error) throw child.error;
   process.exitCode = child.status ?? 1;

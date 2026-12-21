@@ -21,7 +21,11 @@ const QUESTION = "Which sync design should we build?";
 const V = pkg.version.replaceAll(".", "\\.");
 const quoted = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const launcher = (cwd, args, command = ".board/board") => spawnSync(path.join(cwd, command), args, { cwd, encoding: "utf8" });
-const catchup = (cwd) => (JSON.parse(ok(launcher(cwd, ["catchup"]), "catchup").stdout).events ?? []).map((event) => event.text.split("\n")[0]);
+const catchup = (cwd) => {
+  const result = JSON.parse(ok(launcher(cwd, ["catchup"]), "catchup").stdout);
+  if (result.batchId) board(cwd, "ack", result.batchId);
+  return result.events.map((event) => event.text.split("\n")[0]);
+};
 
 async function down(url) {
   for (let i = 0; i < 50 && (await probeBoardHealth(url, 300)); i += 1) await sleep(100);
@@ -63,6 +67,7 @@ describe("coming back", () => {
     const cfg = round(dir, "council", "r1");
     const seats = [dir, cfg.roots.ada, cfg.roots.bo];
     for (const cwd of seats) board(cwd, "check");
+    board(dir, "advance", "position", "Start", "--allow-missing");
     const report = path.join(cfg.roots.ada, ".board/council/r1/private/position.md");
     fs.writeFileSync(report, "## Recommendation\nCount\n## Evidence\nSmoke test\n## Counterexample\nEmoji\n## Reopen\nOther languages");
     board(cfg.roots.ada, "seal", "position", report);
@@ -110,7 +115,7 @@ describe("coming back", () => {
     await down(pj.url);
     const other = folder();
     ok(huddle(other, ["--swarm", "--agents", "ada,bo", "--port", String(port), "--confirm"]));
-    const theirs = () => JSON.stringify(runVbJson(["read", "work/talk", "--limit", "50"], { url: pj.url }).threads);
+    const theirs = () => JSON.stringify(runVbJson(["read", "swarm/r1/talk", "--limit", "50"], { url: pj.url }).threads);
     const untouched = theirs();
     const view = ok(huddle(dir, ["status"])).stdout;
     assert.match(view, /^Council r1 · position · Board not running; its port is held by another project's Board \(showing saved records\)\n/);
@@ -169,6 +174,7 @@ describe("coming back", () => {
     const facts = () => JSON.parse(ok(huddle(dir, ["status", "--json"])).stdout);
     // ada has joined and submitted, so there is something to lose.
     board(ada, "check");
+    board(dir, "advance", "position", "Start", "--allow-missing");
     const report = path.join(ada, ".board/council/r1/private/position.md");
     fs.writeFileSync(report, "## Recommendation\nCount\n## Evidence\nSmoke test\n## Counterexample\nEmoji\n## Reopen\nOther languages");
     board(ada, "seal", "position", report);
@@ -386,10 +392,10 @@ describe("coming back", () => {
     const saved = fs.readFileSync(path.join(dir, ".board", "project.json"), "utf8");
     const preview = ok(launcher(dir, args)).stdout;
     const wt = (seat) => path.join(path.dirname(r1.roots.ada), seat).replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.match(preview, /^Swarm r2 · .*My Notes\n\nCouncil r1 is at the position stage and is not closed\. It stays open, and its participants reach it with \.board\/council\/r1\/board in their folders\.\n/);
+    assert.match(preview, /^Swarm r2 · .*My Notes\n\nCouncil r1 is at the kickoff stage and is not closed\. It stays open, and its participants reach it with \.board\/council\/r1\/board in their folders\.\n/);
     assert.match(preview, /In the project folder and each worktree below, \.board\/board switches to r2\./);
     assert.match(preview, new RegExp(`No commit is made\\. The round's baseline is main @ ${baseline.slice(0, 10)}, where this folder is now\\.`));
-    assert.match(preview, new RegExp(`Move worktree ${wt("ada")} \\(branch my-notes-ada\\) to the baseline: every commit on it is already there`));
+    assert.match(preview, new RegExp("Leave worktree " + wt("ada") + " .*for open round r1"));
     assert.match(preview, new RegExp(`Leave worktree ${wt("bo")} \\(branch my-notes-bo\\) as it is, at ${start.bo.slice(0, 10)}: it has uncommitted changes`));
     assert.match(preview, new RegExp(`Leave worktree ${wt("cy")} \\(branch my-notes-cy\\) as it is, at ${start.cy.slice(0, 10)}: 1 commit on it is not in the baseline\\. ` +
       `To start the round from that work, cancel, merge my-notes-cy into main, and run this again\\.`));
@@ -412,10 +418,10 @@ describe("coming back", () => {
       shown = shown.slice(shown.indexOf(expect) + expect.length);
       if (text) io.input.write(text);
     };
-    await answer("Another round in My Notes. r1 stays as it is.");
+    await answer("Another round in My Notes. Current round · r1.");
     await answer("Enter a number [1]: ", "2\n");
     await answer("What should the team build?", "Build the sync engine\n");
-    await answer("Team [ada, bo, cy]", "\n");
+    await answer("Choose your team", "\n");
     // The lead is suggested and shown, not asked.
     await answer("Leave worktree");
     await answer("Lead: ada · Workers: bo, cy");
@@ -426,16 +432,16 @@ describe("coming back", () => {
     // Opening it: from the checkout's own launcher, with no package anywhere.
     const opened = ok(launcher(dir, [...args, "--confirm"]));
     assert.match(opened.stdout, /^Swarm r2 ready · waiting for participants\n/);
-    assert.match(opened.stderr, new RegExp(`Worktree ${wt("ada")} moved to the baseline ${baseline.slice(0, 10)}`));
+    assert.match(opened.stderr, new RegExp("Worktree " + wt("ada") + " left as it is .*open round r1"));
     assert.match(opened.stderr, new RegExp(`Worktree ${wt("bo")} left as it is at ${start.bo.slice(0, 10)}: it has uncommitted changes`));
     assert.match(opened.stderr, new RegExp(`Worktree ${wt("cy")} left as it is at ${start.cy.slice(0, 10)}: 1 commit on it is not in the baseline`));
-    assert.deepEqual(heads(), { ada: baseline, bo: start.bo, cy: start.cy });
+    assert.deepEqual(heads(), start, "an open Council still owns all three Git checkouts");
     assert.equal(fs.readFileSync(path.join(r1.roots.bo, "scratch.txt"), "utf8"), "wip\n");
     const r2 = round(dir, "swarm", "r2");
     assert.equal(r2.baseline, baseline);
     assert.equal(r2.runtime, r1.runtime, "the staged kit serves the new round");
     assert.deepEqual(fs.readdirSync(runtimes), [pkg.version]);
-    assert.match(fs.readFileSync(path.join(r2.roots.dee, ".board/swarm/r2/prompt.md"), "utf8"), /post \[--question\] 'text'/, "prompts come from the staged kit");
+    assert.match(fs.readFileSync(path.join(r2.roots.dee, ".board/swarm/r2/prompt.md"), "utf8"), /post --question 'text'/, "prompts come from the staged kit");
     assert.deepEqual([board(r2.roots.ada, "check").role, board(r2.roots.dee, "check").role, board(dir, "check").role], ["lead", "worker", "observer"]);
     // The first round is still there, for the same seats, through its own launcher.
     const pinned = (cwd, id = "council/r1") => JSON.parse(ok(launcher(cwd, ["check"], `.board/${id}/board`)).stdout);

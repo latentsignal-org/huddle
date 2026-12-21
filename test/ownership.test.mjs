@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import path from "node:path";
+import fs from "node:fs";
+import { it } from "node:test";
+import { ensureAgentWorktree, worktreeFit } from "../lib/git.mjs";
+import { locate } from "../lib/project.mjs";
+import { plan, apply } from "../lib/setup.mjs";
+import { git, workspace, freePort } from "./helpers.mjs";
+
+it("checks branch, HEAD, dirt and ignored files again at the point of moving", t => {
+  const ws = workspace();
+  t.after(() => ws.cleanup());
+  const root = ws.dir(), wt = path.join(ws.dir(), "ada");
+  git(root, "init", "-b", "main");
+  fs.writeFileSync(path.join(root, ".gitignore"), "notes\n");
+  git(root, "add", ".gitignore");
+  git(root, "commit", "-m", "base");
+  git(root, "worktree", "add", "-b", "ada", wt);
+  const head = git(wt, "rev-parse", "HEAD");
+  fs.writeFileSync(path.join(root, "notes"), "upstream");
+  git(root, "add", "-f", "notes");
+  git(root, "commit", "-m", "change");
+  const baseRef = git(root, "rev-parse", "HEAD");
+  const preview = { action: "reuse", path: wt, branch: "ada", head, fit: worktreeFit(wt, baseRef) };
+  const move = () => ensureAgentWorktree({ repoRoot: root, worktreePath: wt, branchName: "ada", baseRef, sync: true, preview });
+  git(wt, "switch", "-c", "other");
+  assert.throws(move, /changed/);
+  git(wt, "switch", "ada");
+  fs.writeFileSync(path.join(wt, "notes"), "private");
+  assert.throws(move, /changed/);
+  assert.equal(fs.readFileSync(path.join(wt, "notes"), "utf8"), "private");
+  fs.unlinkSync(path.join(wt, "notes"));
+  fs.writeFileSync(path.join(wt, "wip"), "mine");
+  assert.throws(move, /changed/);
+  fs.unlinkSync(path.join(wt, "wip"));
+  assert.equal(git(wt, "rev-parse", "HEAD"), head);
+  assert.equal(move().head, baseRef);
+});
+
+it("rejects a primary branch change before creating any state", async t => {
+  const ws = workspace();
+  t.after(() => ws.cleanup());
+  const root = ws.dir();
+  git(root, "init", "-b", "main");
+  git(root, "commit", "--allow-empty", "-m", "base");
+  const p = await plan(locate(root), { mode: "swarm", members: ["ada", "bo"], port: await freePort() });
+  assert.deepEqual(p.errors, []);
+  git(root, "switch", "-c", "another");
+  await assert.rejects(apply(p), /primary checkout changed/);
+  assert.ok(!fs.existsSync(path.join(root, ".board")));
+});

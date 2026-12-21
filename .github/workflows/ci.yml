@@ -12,7 +12,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     container:
       image: node:22.18.0-bookworm
       options: --init
@@ -27,5 +27,6 @@ jobs:
           npm install --global --ignore-scripts pnpm@10.33.2
       - run: npm ci --ignore-scripts
       - run: npm test
+      - run: npm pack --dry-run --ignore-scripts
       - name: Test the packed CLI against a temporary local registry
         run: npm run test:delivery

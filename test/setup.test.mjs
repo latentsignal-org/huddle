@@ -64,25 +64,29 @@ describe("setup from flags", () => {
     assert.equal(pj.current, "r1");
     assert.equal(pj.slug, "my-notes");
 
-    // Only the Council's two channels exist.
+    // A single user channel accompanies the Council channels.
     const channels = runVbJson(["channels"], { url: pj.url, profile: "facilitator" });
     const names = (channels.channels ?? channels).map((c) => c.path).sort();
-    assert.deepEqual(names, ["council/r1/log", "council/r1/talk"]);
+    assert.deepEqual(names, ["council/r1/log", "council/r1/talk", "user"]);
 
     // Joining is recorded by check, and status only reads it.
     let status = ok(huddle(dir, ["status"])).stdout;
-    assert.match(status, /^Council r1 · position · Board online\n/);
+    assert.match(status, /^Council r1 · kickoff · Board online\n/);
     assert.match(status, /facilitator not joined yet · ada not joined yet · bo not joined yet/);
     assert.equal(board(cfg.roots.ada, "check").seat, "ada");
     assert.equal(board(dir, "check").role, "facilitator");
     status = ok(huddle(dir, ["status"])).stdout;
     assert.match(status, /facilitator joined · ada joined · bo not joined yet/);
-    assert.match(status, /Next: open an agent session for bo/);
+    assert.match(status, /Next: start or resume .*bo/);
     const seatView = ok(huddle(cfg.roots.ada, [])).stdout;
     assert.match(seatView, /This folder is ada's seat \(member\)\. Project-wide commands run from .*My Notes\./);
     const facts = JSON.parse(ok(huddle(dir, ["status", "--json"])).stdout);
-    assert.equal(facts.phase, "position");
-    assert.deepEqual(facts.submitted, { ada: false, bo: false });
+    assert.equal(facts.phase, "kickoff");
+    assert.equal(facts.submitted, null);
+    assert.equal(facts.due, undefined);
+    assert.equal(facts.briefStatus, "ready");
+    board(dir, "advance", "position", "Proceed with missing listeners for the fixture", "--allow-missing");
+    assert.deepEqual(JSON.parse(ok(huddle(dir, ["status", "--json"])).stdout).submitted, { ada: false, bo: false });
     assert.equal(facts.board.online, true);
 
     // Positions stay private until review; the round closes with released evidence.
@@ -260,7 +264,7 @@ describe("setup from flags", () => {
     refuse(["--council", "--agents", "ada,ada", "--objective", "x"], /"ada" is listed twice/);
     refuse(["--council", "--agents", "ada,talk", "--objective", "x"], /"talk" is reserved for the session itself/);
     refuse(["--council", "--agents", "ada,b@d", "--objective", "x"], /"b@d" is not a usable name/);
-    refuse(["--council", "--agents", "ada,bo"], /A Council needs something to decide: a question \(--objective\) or a brief file \(--plan\)/);
+    refuse(["--council", "--agents", "ada,bo"], /A Council needs something to decide: a question \(--objective\), a brief file \(--plan\) or --defer-brief/);
     refuse(["--council", "--agents", "ada,bo", "--plan", "missing.md"], /The brief .*missing\.md does not exist/);
     refuse(["--swarm", "--agents", "ada", "--objective", "x"], /A Swarm needs a lead and at least one worker/);
     refuse(["--swarm", "--agents", "ada,bo", "--lead", "cy", "--port", "80"], /80 is not a usable port/);
@@ -286,14 +290,14 @@ describe("setup from flags", () => {
     const setup = ok(huddle(dir, ["--swarm", "--agents", "ada,bo,cy", "--lead", "bo", "--port", port, "--confirm"]));
     assert.match(setup.stdout, /^Swarm r1 ready · waiting for participants\n/);
     assert.match(setup.stdout, /bo \(lead\)\s+.*worktree\/My Notes\/bo\n/);
-    assert.match(setup.stdout, /Talk to everyone in the lead chat or at\n\s+http:\/\/127\.0\.0\.1:\d+\/  ->  work\/talk/);
+    assert.match(setup.stdout, /Talk to everyone in the lead chat or at\n\s+http:\/\/127\.0\.0\.1:\d+\/  ->  swarm\/r1\/talk/);
     const cfg = round(dir, "swarm", "r1");
     assert.equal(cfg.lead, "bo");
     assert.deepEqual(cfg.workers, ["ada", "cy"]);
     const pj = project(dir);
     const channels = runVbJson(["channels"], { url: pj.url, profile: "bo" });
     assert.deepEqual((channels.channels ?? channels).map((c) => c.path).sort(),
-      ["work/ada", "work/cy", "work/handoffs", "work/talk"]);
+      ["swarm/r1/handoffs", "swarm/r1/talk", "swarm/r1/tasks/ada", "swarm/r1/tasks/cy", "user"]);
 
     // An open goal: the lead is told to ask, and the welcome post says so.
     assert.match(fs.readFileSync(path.join(cfg.roots.bo, ".board/swarm/r1/prompt.md"), "utf8"), /ask the user in this chat what the team should build/);
@@ -302,7 +306,7 @@ describe("setup from flags", () => {
     assert.equal(board(dir, "check").role, "observer");
     assert.match(ok(huddle(dir, ["status"])).stdout, /^Swarm r1 · no tasks yet · Board online\n[\s\S]*Next: open an agent session for bo, ada, cy/);
     for (const seat of ["bo", "ada", "cy"]) board(cfg.roots[seat], "check");
-    assert.match(ok(huddle(dir, ["status"])).stdout, /Next: tell the lead what to build, in its chat or in work\/talk/);
+    assert.match(ok(huddle(dir, ["status"])).stdout, /Next: tell the lead what to build, in its chat or in swarm\/r1\/talk/);
     const observer = spawnBoard(dir, "post", "hello");
     assert.equal(observer.status, 1);
     assert.match(observer.stderr, /The primary checkout observes/);
