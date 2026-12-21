@@ -9,10 +9,10 @@ import { fileURLToPath } from "node:url";
 import { post, read, reply } from "../lib/discussion.mjs";
 import { routedWarnings } from "../lib/mentions.mjs";
 import { locked } from "../lib/state.mjs";
-import { advance, announce, connect, current, load, permissions, publishBrief, RULES, seal } from "../lib/council.mjs";
+import { advance, announce, connect, current, load, permissions, publishBrief, revise, RULES, seal } from "../lib/council.mjs";
 
 const USE = "Use check [--seat NAME] [--tool TOOL], read [ID], status, listen, catchup, wait, chunk, ack BATCH, brief FILE|-, post [--question] 'text', reply ID 'text', seal STAGE FILE.md [DIR], " +
-  "advance NEXT_PHASE 'notice'|- [--minutes N] or timing MINUTES 'notice'";
+  "advance NEXT_PHASE 'notice'|- [--minutes N] or revise 'notice'|- or timing MINUTES 'notice'";
 
 export async function run([dir, seat, action = "check", ...args]) {
   const cfg = load(dir);
@@ -43,6 +43,12 @@ export async function run([dir, seat, action = "check", ...args]) {
       if (!lead) throw Error("Only the facilitator may publish an approved brief.");
       if (args.length !== 1 || !args[0].trim()) throw Error("Use brief FILE or brief - for stdin.");
       return publishBrief(cfg, seat, fs.readFileSync(args[0] === "-" ? 0 : args[0]), call);
+    }
+    case "revise": {
+      if (!lead) throw Error("Only the facilitator may revise a decision.");
+      if (args.length !== 1 || (args[0] !== "-" && args[0].startsWith("-"))) throw Error("Use revise 'notice' or revise - for stdin.");
+      const notice = args[0] === "-" ? fs.readFileSync(0, "utf8").trimEnd() : args[0];
+      return routedWarnings(revise(cfg, seat, notice, call), cfg, cfg.seats, notice);
     }
     case "timing": {
       if (!lead) throw Error("Only the facilitator announces timing");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { advance, load, publishBrief, timing } from "../lib/council.mjs";
+import { advance, load, publishBrief, revise, timing } from "../lib/council.mjs";
 import { health, inbox, readDelivery } from "../lib/delivery.mjs";
 import { sha } from "../lib/evidence.mjs";
 import { writeProject } from "../lib/project.mjs";
@@ -37,6 +37,11 @@ test("a blank Council defers the brief deliberately and never starts a clock or 
   assert.equal(before.due, undefined);
   assert.equal(before.submitted, null);
   assert.ok(before.seats.every((s) => s.joinedAt === null));
+  assert.ok(Number.isFinite(Date.parse(before.observedAt)));
+  const fresh = before.seats.find((s) => s.name === "ada");
+  assert.equal(fresh.state, "awaiting_first_join");
+  assert.match(fresh.recovery, /Open .* and paste/);
+  assert.match(f.raw(chair, ["revise", "Too early"]).stderr, /only during decision/);
   const member = f.board(ada, "check");
   assert.equal(member.brief, null);
   assert.ok(!member.permissions.some((p) => p.startsWith("seal")));
@@ -47,6 +52,10 @@ test("a blank Council defers the brief deliberately and never starts a clock or 
     [chair, "advance", "position", "go", "--allow-missing"], [ada, "advance", "position", "go"]]) {
     assert.equal(f.raw(cwd, args, { input: " \n" }).status, 1, args.join(" "));
   }
+  const prompt = fs.readFileSync(leader.prompt, "utf8");
+  assert.match(prompt, /skip the interview/);
+  assert.match(prompt, /only to the experiment or also to production/);
+  assert.match(prompt, /revise 'updated decision and reason'/);
   const input = "# Confirmed\r\n\r\nRevised decision 🛠️\r\n";
   const ready = JSON.parse(ok(f.raw(chair, ["brief", "-"], { input })).stdout);
   assert.equal(ready.briefSHA256, sha(input));
@@ -64,6 +73,9 @@ test("a blank Council defers the brief deliberately and never starts a clock or 
   assert.equal(status(f).due, opened.due);
   assert.match(f.raw(chair, ["advance", "evaluation", "go"]).stderr, /Waiting for ada/);
   const batch = f.board(ada, "catchup");
+  const pending = status(f).seats.find((s) => s.name === "ada");
+  assert.equal(pending.state, "batch_pending");
+  assert.match(pending.recovery, /approval prompts.*acknowledge handled items/);
   assert.equal(batch.items.filter((item) => item.labels.brief || item.labels.brief_link).length, 1);
   const file = path.join(ada, "draft");
   fs.writeFileSync(file, report("ada", "position"));
@@ -189,6 +201,33 @@ for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcom
   assert.equal(fs.existsSync(path.join(c.dir, "_advances/closed.json")), false);
   assert.deepEqual(status(f).decision.pending, ["bo"]);
   b(c.roots.bo, "ack", bo.batchId);
+  if (kind === "deferred") {
+    const notice = "No hosted services in production. Choose A locally.";
+    assert.match(f.raw(c.roots.ada, ["revise", notice]).stderr, /Only the facilitator/);
+    const due = status(f).due;
+    assert.throws(() => revise(c, "facilitator", notice, (...args) => {
+      f.vb("facilitator", ...args);
+      throw Error("lost result");
+    }), /lost result/);
+    assert.match(close(outcome).stderr, /interrupted revision/);
+    assert.match(f.raw(f.root, ["revise", "Different"]).stderr, /identical notice/);
+    const update = JSON.parse(ok(f.raw(f.root, ["revise", "-"], { input: notice + "\n" })).stdout);
+    assert.equal(b(f.root, "revise", notice).message.id, update.message.id);
+    const after = status(f);
+    assert.equal(after.due, due);
+    assert.deepEqual(after.decision.ids, [decision.id, update.message.id]);
+    assert.deepEqual(after.decision.pending, c.seats);
+    for (const seat of c.seats) {
+      assert.match(close(outcome).stderr, /acknowledge decision notices/);
+      const batch = b(c.roots[seat], "catchup");
+      assert.deepEqual(batch.items.filter((i) => i.labels.revision).map((i) => i.messageId), [update.message.id]);
+      if (seat === "ada") b(c.roots.ada, "reply", update.message.id, "Dissent remains.");
+      b(c.roots[seat], "ack", batch.batchId);
+    }
+    b(f.root, "post", "Thanks for the clarification.");
+    assert.deepEqual(status(f).decision.pending, []);
+    assert.deepEqual(fs.readFileSync(path.join(c.dir, "brief.md")), bytes);
+  }
   const closed = JSON.parse(ok(close(outcome + "\n")).stdout);
   assert.equal(closed.message.text, "closed · " + outcome);
   assert.equal(b(f.root, "advance", "closed", outcome).message.id, closed.message.id);

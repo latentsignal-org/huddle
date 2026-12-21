@@ -108,7 +108,11 @@ test("a misplaced member cannot join, listen or act as facilitator, and listener
     assert.ok(output.includes(instruction), output);
     assert.match(output, /IsDaemon false.*ackCommand.*restartCommand/);
   }
-  const agy = f.board(roots.agy, "status", "--json").launch.find((row) => row.seat === "agy");
+  const fresh = f.board(roots.agy, "status", "--json");
+  const seat = fresh.seats.find((row) => row.name === "agy");
+  assert.equal(seat.state, "awaiting_first_join");
+  assert.match(seat.recovery, /Open .* and paste/);
+  const agy = fresh.launch.find((row) => row.seat === "agy");
   assert.equal(agy.folder, roots.agy);
   assert.equal(agy.manualCli, false);
   assert.ok(agy.joinPrompt.includes(instruction));
@@ -131,7 +135,17 @@ test("a misplaced member cannot join, listen or act as facilitator, and listener
   assert.equal(processing.seats.find((row) => row.name === "agy").listener.status, "processing");
   assert.equal(processing.readiness.gaps.some((gap) => gap.name === "agy"), false);
   assert.equal(processing.launch.find((row) => row.seat === "agy").busy, true);
+  // Move only this disposable seat's emission outside the processing grace period.
+  const box = inbox(f.round, "agy");
+  const state = JSON.parse(fs.readFileSync(box.file, "utf8"));
+  state.pending.find((item) => item.batchId === batch.batchId).emittedAt = new Date(Date.now() - 60000).toISOString();
+  writeJson(box.file, state);
+  const delayed = f.board(f.root, "status", "--json").seats.find((row) => row.name === "agy");
+  assert.equal(delayed.state, "batch_pending");
+  assert.match(delayed.recovery, /approval prompts/);
+  assert.doesNotMatch(delayed.recovery, /paste|launch/);
   f.board(roots.agy, "ack", batch.batchId);
+  assert.equal(health(box).status, "processing");
   assert.deepEqual(readJoin(dir), saved);
   assert.equal(fs.existsSync(path.join(dir, "facilitator.json")), false);
   delete f.env.AGY_AGENT;

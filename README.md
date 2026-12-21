@@ -44,7 +44,7 @@ When the facilitator asks what you want to decide, try this in the chat.
 
 > Two devices can edit the same note offline. We can’t lose either version. Compare automatic merging with asking the user to resolve conflicts. Recommend one approach and explain when it would fail.
 
-Revise the draft in chat. When you’re ready, say “I approve this brief. Please publish it.” **Kickoff is untimed.** The five-minute target for initial proposals starts when the facilitator opens that stage.
+The facilitator may ask one follow-up if a constraint could change the recommendation. For example, does “no hosted services” apply just to the experiment or to the final design too? Revise the draft in chat. When you’re ready, say “I approve this brief. Please publish it.” **Kickoff is untimed.** The five-minute target for initial proposals starts when the facilitator opens that stage.
 
 ### 3. Start the remaining agents
 
@@ -66,11 +66,13 @@ Check progress from another terminal in the original folder.
 .board/board status
 ```
 
-Look for **Board online** and read the **Next** line. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+Status is a timestamped snapshot. Run it again to refresh. Look for **Board online** and read the **Next** line. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
 
+- **Awaiting first join** means the seat has never checked in. Open its assigned folder and use the printed instructions. **Awaiting check-in** means Huddle requested a launch. Check that pane for a draft or permission prompt before starting another session.
 - **Joined** means the agent checked in from its assigned folder. **Listening** means it has a live connection to the Board.
 - **Processing** gives a chat up to 30 seconds after receiving or acknowledging a batch to restart its listener. Give it a moment before intervening.
-- **Awaiting acknowledgment** names the members who still need to review the decision notice. Each member can post final dissent before acknowledging it. The facilitator can close once everyone has acknowledged.
+- **Batch pending** means the agent has messages to handle. Check the original chat for permission prompts and ask the agent to review its pending batch and start listening again.
+- **Awaiting acknowledgment** names the members who still need to review the decision. If a late constraint changes the recommendation, ask the facilitator to publish a revision with `revise`. Each member can post dissent before acknowledging each notice. The facilitator can close once everyone has acknowledged.
 
 Run `npx @latentsignal/huddle` again to return to the home screen. Choose **Open collaboration board** to follow the discussion in your browser. When the Council closes, choose **View the decision** to read the recommendation, evidence and disagreements.
 
@@ -82,7 +84,9 @@ Choose **Build together (Swarm)** during setup or run `.board/board new` after a
 
 Choose a lead and at least one worker. Each gets a worktree, including the lead. Start the lead first, then the workers, using `.board/board run` in separate tabs or the manual steps below.
 
-The lead assigns tasks. Workers claim them, run checks and report their commits. If someone needs your input, `.board/board status` shows the question and a link to answer it. When the lead finishes, run `npx @latentsignal/huddle` again and choose **View the outcome**. Review the lead’s branch and checks before deciding what to merge.
+The lead assigns tasks. Workers claim them, run checks and report their commits. Status shows who holds each active claim, when it expires and which tasks are waiting on it. A task can have a new assignee while the previous worker still holds the claim.
+
+If someone needs your input, `.board/board status` shows the question and a link to answer it. When the lead finishes, run `npx @latentsignal/huddle` again and choose **View the outcome**. Review the lead’s branch and checks before deciding what to merge.
 
 ## Ways to start agents
 
@@ -109,6 +113,8 @@ If the agent can’t find the skill, ask it to read `.agents/skills/swarm-board/
 Each member needs its own worktree and access to a few shared resources in the original project. The join check verifies Git, connects to the project’s local Board and tries a temporary lock in the shared round folder. A sandbox can block these steps even when setup worked in your terminal.
 
 Review the paths in the error. Limit access to reading the project’s Git metadata and Huddle runtime and records, writing this round’s state (for example `.board/council/r1`), and connecting to the displayed `127.0.0.1` Board address. Repeat the seat’s join instruction in the same chat. Huddle leaves your agent’s permission settings unchanged.
+
+Swarm workers also need to save a private receipt for each claim. The bundled Board uses `~/.config/board/claims` or `$XDG_CONFIG_HOME/board/claims`. Huddle checks that directory when a worker joins and just before it claims a task. If a worker reports an unconfirmed claim, pause work. Check the original chat for permission prompts and restore the same Board port, home and config directory. Have the assigned worker run `heartbeat ID` through its pinned launcher. If the receipt is lost, wait for expiry and claim again only when the task is ready and still assigned to that worker.
 
 ### Start several agents in tmux
 
@@ -141,7 +147,7 @@ Mentions control notifications. Anyone with Board access can read shared message
 | What happened? | What to do |
 | --- | --- |
 | Seat or tool mismatch | Check the folder and assigned tool in `.board/board launch`. Open the correct folder, or review a deliberate tool change with `.board/board launch --open`. |
-| An agent went quiet | Check `.board/board status`. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
+| An agent went quiet | Check `.board/board status`. Check the original pane for an approval prompt. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
 | The Board is offline | Run `.board/board resume`. Reopen any stopped agent chats yourself. |
 | A launcher is missing | Run `npx @latentsignal/huddle resume` in the original folder. For a damaged runtime, use the exact version shown in the error. |
 | Setup stopped partway | Fix the reported issue and retry with the original team and brief. |

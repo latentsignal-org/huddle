@@ -65,7 +65,7 @@ After a one-shot batch, `processing` counts toward readiness and prevents anothe
 
 ## Round protocol
 
-**Council.** Kickoff is untimed. An explicit decision or approved file can supply the brief at setup. For a deferred brief the facilitator asks for goals, invites revision and waits for explicit approval. Publish only those bytes with `brief FILE` or `brief -`. A retry must use identical bytes. The facilitator checks joins and listeners before `advance position 'notice'`. An explicit `--allow-missing` records readiness gaps. Sealed submissions are still required.
+**Council.** Kickoff is untimed. An explicit decision or approved file can supply the brief at setup. For a deferred brief the facilitator asks for goals, invites revision and waits for explicit approval. Publish only those bytes with `brief FILE` or `brief -`. A retry must use identical bytes. Clarify any ambiguity that could change the recommendation before approval. The facilitator checks joins and listeners before `advance position 'notice'`. An explicit `--allow-missing` records readiness gaps. Sealed submissions are still required.
 
 | Phase | Advisory minutes | Work |
 | --- | ---: | --- |
@@ -73,11 +73,15 @@ After a one-shot batch, `processing` counts toward readiness and prevents anothe
 | Evaluation | 20 | Test the proposals independently. Positions and evaluations open together at review. |
 | Review | 10 | Attempt a counterexample for each peer under a third-level heading with the seat name. |
 | Rebuttal | 10 | Read released reviews and address objections. |
-| Decision | 5 | Review rebuttals and post dissent before acknowledging the decision notice. The facilitator checks `decision.pending` in `status --json` and reads dissent before closing with `advance closed 'outcome'` or `advance closed -` from stdin. Every member must acknowledge the notice. |
+| Decision | 5 | Review rebuttals and post dissent before acknowledging the decision notice. The facilitator checks `decision.pending` in `status --json` and reads dissent before closing with `advance closed 'outcome'` or `advance closed -` from stdin. For material changes use `revise 'notice'` or `revise -`. Retry with identical text if interrupted. Each member must acknowledge every ID in `decision.ids`. Ordinary posts leave the gate unchanged. |
 
 Members use the [report template](../../templates/report.md) and `seal STAGE FILE.md [DIR]` for the four submission phases. The facilitator uses `advance NEXT 'notice'`. `lib/council.mjs` and `lib/evidence.mjs` verify required submissions and publish complete release sets. The timer never advances a phase automatically.
 
-**Swarm.** The lead runs `assign WORKER [--needs ID] 'brief'`. Workers inspect `tasks --state ready`, `claim ID`, renew via `heartbeat ID 'note'` and work on their assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval` to stop. The lead checks the answer and any required approval before `unblock ID`. Claim again before resuming. Use `handoff FILE` for the commit and checks, then `complete ID`. After reassignment the previous claimant can release the task. A worker who completed first can still attach evidence for that completed claim. Board stores claims by address, so release them before changing ports. To recover a live claim, stop the moved Board and resume on the original port with the same home directory, or wait for expiry and claim again. The lead integrates on its own branch and uses `post --outcome 'text'`.
+**Swarm.** The lead runs `assign WORKER [--needs ID] 'brief'`. Workers inspect `tasks --state ready`, `claim ID`, renew via `heartbeat ID 'note'` and work on their assigned branch. Use `block ID 'question' --kind needs_input` or `awaiting_approval` to stop. The lead checks the answer and any required approval before `unblock ID`. Claim again before resuming. Use `handoff FILE` for the commit and checks, then `complete ID`. After reassignment the previous claimant can release the task. A worker who completed first can still attach evidence for that completed claim. Board stores claims by address, so release them before changing ports. To recover a live claim, stop the moved Board and resume on the original port with the same home directory, or wait for expiry and claim again. The lead integrates on its own branch, submits a handoff with both `task_id` and `phase` set to `integration`, then uses `post --outcome 'text'`.
+
+Worker check-in and claim exercise the bundled Board CLI’s private claim directory with a disposable file. An explicit `VB_BIN` manages its own storage. If a claim fails, Huddle reads the task again and reports any matching live lease. It never retries acquisition automatically. Status reports the observed `holder`, expiry in `claim.until`, dependencies in `needs` and unmet dependencies in `waitingFor`. A worker can report a `claimIssue` scoped to one task, epoch, holder and deadline. A missing report does not prove the worker can use its claim.
+
+Each status snapshot records `observedAt`. Use `seats[].state` for guidance on first join, a requested launch, pending batches or reconnection. Use `seats[].listener` for measured listener activity. Check the original chat for approval prompts when progress stalls. Silence alone cannot establish that approval is pending.
 
 ## Removing Huddle
 

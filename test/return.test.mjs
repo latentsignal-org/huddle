@@ -81,7 +81,8 @@ describe("coming back", () => {
     const still = listing(dir).filter((line) => !line.startsWith(".board/board.db") && !/serve\.log/.test(line));
     const bare = ok(huddle(dir, []));
     assert.match(bare.stdout, /^Council r1 · position · Board online\n/);
-    assert.equal(ok(huddle(dir, [])).stdout.replace(/until .*\n/, ""), bare.stdout.replace(/until .*\n/, ""));
+    const stable = (text) => text.replace(/until .*\n/, "").replace(/Snapshot · .*? · /, "Snapshot · ");
+    assert.equal(stable(ok(huddle(dir, [])).stdout), stable(bare.stdout));
     assert.deepEqual(listing(dir).filter((line) => !line.startsWith(".board/board.db") && !/serve\.log/.test(line)), still);
 
     // The computer restarts: the Board is gone.

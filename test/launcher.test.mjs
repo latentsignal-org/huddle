@@ -41,6 +41,11 @@ describe("the checkout launcher", () => {
         assert.equal(res.status, 0, `${name}: board ${args.join(" ")}\n${res.stderr}`);
         return JSON.parse(res.stdout);
       };
+      for (const flag of ["--help", "-h"]) {
+        const help = run(lead, ["new", flag]);
+        assert.equal(help.status, 0, help.stderr);
+        assert.match(help.stdout, /Usage[\s\S]+huddle new/);
+      }
       assert.equal(board(maker, "check").seat, "maker");
       const created = board(lead, "assign", "maker", `Build the ${name} piece`);
       const id = created.task.id;

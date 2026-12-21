@@ -41,7 +41,10 @@ test("roster, health, question, request delivery and replies have independent ev
   f.vb(null, "reply", q.threadId, "@lead Unit tests");
   f.vb("stranger", "reply", q.threadId, "All tests");
   f.vb(null, "reply", q.threadId, "Which ones exist?");
-  assert.equal(status().questions[0].id, q.threadId);
+  f.board(ada, "post", "Also checking tests.");
+  const mixed = status();
+  assert.equal(mixed.questions[0].id, q.threadId);
+  assert.deepEqual(mixed.seats.find((s) => s.name === "ada").outstanding, [second.threadId]);
   stream = watchProcess(f.start(ada, ["listen"]));
   await stream.wait(() => health(box).status === "listening");
   const userReply = f.vb(null, "reply", q.threadId, "Integration").message;
