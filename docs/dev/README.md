@@ -20,9 +20,21 @@ Huddle coordinates local Git checkouts through [Vercel Board](https://www.npmjs.
 
 The current terminal works without a terminal adapter. `lib/tmux.mjs` supports reviewed windows and splits inside the caller’s tmux session. On macOS, `lib/rex.mjs` takes precedence inside a Rex pane unless manual layout or another terminal is selected. Both adapters use `lib/terminal-child.mjs` to verify the working directory and start the reviewed argument vector. Other terminals use one `run` per tab. Huddle does not manage the lifetime of the agent’s chat or reconnect panes.
 
-Rex checks `REX_BLOCK` against the local server with `whoami --json` before opening a tab and before each split. Every command uses `--autostart=false`. A launch from outside Rex creates a session and tries to select it. Selection can require Remote Control. The experimental `agy -i` route is confined to the reviewed Rex launch. The read-only manifest and `run` keep the standard manual route. Rex launches use `--shell=none` and never send keys or read pane contents.
+### Native Rex launches
 
-The primary round’s `_launch/_rex.json` records the session, window and block IDs by seat. A pending entry marks an unconfirmed creation. If the record is damaged, a creation is unconfirmed or the window still exists, inspect the panes and start missing agents individually. Status and resume show saved IDs without contacting Rex. After each launch group, the review waits up to ten seconds for fresh Board check-ins. A check-in confirms the seat joined. Check listener health separately with `status`.
+See the [Rex walkthrough](../../README.md#start-several-agents-in-rex) for the user flow. The menu hint reads `REX_BLOCK` without contacting Rex. Only an interactive review probes the local server. The adapter uses the CLI in `/Applications/Rex.app` or the absolute executable path in `HUDDLE_REX_BIN`. It drops inherited server and client overrides and passes `--autostart=false` on every call.
+
+| Review context | Adapter behavior |
+| --- | --- |
+| Inside Rex on macOS | Verify the block and session with `whoami --json`. Create a tab with `window new` in that session. Recheck the caller before each split. |
+| Outside Rex with `--terminal rex` | Create a local session with `new`. If `session.select` fails, print the session name for manual selection. Switching the visible app can require [Remote Control](https://www.superlogical.com/rex/docs/automate/agent-skill). |
+| Caller or server cannot be verified | Automatic detection offers individual steps. An explicit Rex request reports the error. Neither path silently opens tmux panes. |
+
+Splits target the full block IDs returned by Rex. For four seats, split the first pane to the right, then split each top pane below. Each pane receives `--cwd` and a literal command with `--shell=none`. Huddle never sends keystrokes or reads pane contents. The experimental `agy -i` route is confined to the reviewed Rex launch. The read-only manifest and `run` keep the standard manual route.
+
+The primary checkout’s `.board/<mode>/<round>/_launch/_rex.json` records the session ID, window ID and block ID for each launched seat. A `pending` entry marks an unconfirmed creation. The next review checks the recorded window against Rex’s live window list. A live window, unreadable record or unconfirmed creation blocks another Rex launch. Inspect the existing panes and start only missing agents individually.
+
+`.board/board status --json` exposes the saved IDs under `rex`. Both `status` and `resume` read this record without querying Rex. After each launch group, the review waits up to ten seconds for fresh Board check-ins. A check-in confirms the seat joined. Check listener health separately with `status`.
 
 ## State on disk
 
@@ -121,6 +133,15 @@ Tests create disposable projects and Board servers on loopback. The delivery che
 - For separate local checks, run `node test/latency.mjs [kit-directory]` for a 20-post sample or `node test/readiness.mjs` for dependencies, restart and claim expiry. The opt-in `node test/soak.mjs` runs for six hours and restarts a disposable Board halfway through.
 - Run `node --test test/rex.test.mjs` for native layout and launch checks with a fake Rex executable, disposable pseudo-terminals and local Board check-ins. Rex is unnecessary in CI.
 - Test real hosts separately. Record the host version, folder, first and second turn, behavior after idle, disconnect recovery and manual fallback. Desktop checks need cold and warm starts, multiple drafts and a verified send. Use accounts and scratch projects approved for testing.
+
+### Live Rex smoke test
+
+Use an approved scratch project and agent accounts. Real launches may consume credits. Record the Rex and agent versions, any permission prompts and the time from launch to first check-in.
+
+1. Start Huddle inside Rex. Set up a Council with a blank question, a facilitator and three CLI members. Cancel the launch review once. Verify that no new tab appeared.
+2. Run `.board/board launch --open` and stage the members. Verify that the facilitator opens alone in the original checkout. Approve the brief and confirm the other three panes appear in their own worktrees.
+3. Compare the pane labels with `.board/board status --json`. Check that every seat joins and starts listening. Repeat the launch review and verify it leaves the existing tab intact.
+4. In a fresh Swarm, use `.board/board launch --open --terminal rex` from outside Rex. Check the new session, the lead’s worktree and a worker’s claim, handoff and completion. Ask the lead to publish the outcome and close the round. Verify the listeners stop and the Board stays available.
 
 ## Changing things safely
 

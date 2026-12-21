@@ -19,6 +19,8 @@ npx @latentsignal/huddle
 
 This guide covers **v0.2.0**. If `npx @latentsignal/huddle --version` shows an older release, [run v0.2.0 from a clone](#run-from-a-clone).
 
+**Using Rex on macOS?** Start Huddle in a Rex pane and choose **Show all launch options** after setup. You can [open your team in one tab](#start-several-agents-in-rex) with native splits, without installing tmux.
+
 ## Try a Council
 
 ### 1. Pick a question and a team
@@ -38,7 +40,7 @@ Check the proposed folders and branches. Choose **Set up and start Council** to 
 
 ### 2. Start the facilitator
 
-If you supplied an approved brief, skip to step 3 and start all the seats. In [Rex](#start-several-agents-in-rex), choose **Show all launch options** and then **Facilitator first, then members after approval** to open the whole Council in one tab.
+If you supplied an approved brief, skip to step 3 and start all the seats. If you left the question blank and want to use [Rex](#start-several-agents-in-rex), choose **Show all launch options** and then **Facilitator first, then members after approval**. Leave the original tab open while you chat in the new tab.
 
 To start just the facilitator yourself, choose **Run facilitator in this terminal** if available, or **Show facilitator join instructions** to [join manually](#desktop-apps-and-existing-chats).
 
@@ -84,7 +86,7 @@ Choose **Build together (Swarm)** during setup or run `.board/board new` after a
 
 > Keep both versions of a conflicting note. Let the user choose one or save both. Test two devices editing the same note offline.
 
-Choose a lead and at least one worker. Each gets a worktree, including the lead. Start the lead first, then the workers, using `.board/board run` in separate tabs or the manual steps below.
+Choose a lead and at least one worker. Each gets a worktree, including the lead. In [Rex](#start-several-agents-in-rex), choose **Show all launch options** and then **Open selected agents now** to start the team together. To start them individually, open the lead first, then the workers, using `.board/board run` in separate tabs or the manual steps below.
 
 The lead assigns tasks. Workers claim them, run checks and report their commits. Status shows who holds each active claim, when it expires and which tasks are waiting on it. A task can have a new assignee while the previous worker still holds the claim.
 
@@ -133,17 +135,34 @@ Swarm workers also need to save a private receipt for each claim. The bundled Bo
 
 ### Start several agents in Rex
 
-On macOS, run this in a Rex pane in the original project folder. No tmux setup is needed.
+Open Rex on macOS. If you already set up a Council or Swarm, run this in a Rex pane in the **original project folder**.
 
 ```bash
 .board/board launch --open
 ```
 
-Check the seats and folders in the preview. Once you approve, Huddle opens a new tab in your Rex session with a labeled split for each selected CLI agent. Four seats form a 2×2 grid. For **Facilitator first, then members after approval**, leave the original tab open while you discuss the brief. Ctrl+C there cancels pending starts.
+Look for **Rex · native splits** in the preview. Check the tools and folders before you approve. Huddle opens one new tab in your current Rex session. Each selected CLI agent starts in its assigned folder. A four-seat Council might look like this.
 
-Answer trust and permission prompts in each pane. Huddle passes the join instruction directly to Antigravity CLI with `agy -i` (experimental). For Gemini CLI, paste the instruction once after folder trust. Check `.board/board status` for anyone still missing. If a launch was interrupted, inspect the panes before starting a missing seat individually. Huddle refuses a second launch into a new tab while the recorded tab is open or a start is unconfirmed.
+```text
+Council r1
+┌───────────────────┬───────────────────┐
+│ facilitator       │ claude · member   │
+├───────────────────┼───────────────────┤
+│ codex · member    │ agy · member      │
+└───────────────────┴───────────────────┘
+```
 
-From another terminal, or if your layout preference is manual, use `.board/board launch --open --terminal rex` with Rex already running. Outside Rex this creates a new local session. If Rex doesn’t switch to it, select the session named in the output. Huddle uses the bundled [Rex CLI](https://www.superlogical.com/rex/docs/automate/cli). For a custom installation, set `HUDDLE_REX_BIN` to the executable’s absolute path. The [Rex agent skill](https://www.superlogical.com/rex/docs/automate/agent-skill) is optional.
+For a staged Council, only the facilitator opens at first. The other panes appear when the facilitator publishes your approved brief. Ctrl+C in the original tab cancels pending starts and leaves open chats running.
+
+**Check each pane for trust or permission prompts.** Huddle passes the join instruction to Antigravity CLI with `agy -i` (experimental). For Gemini CLI, paste the instruction once after folder trust. Huddle waits up to ten seconds for check-ins after each group starts. If a seat is still missing, finish any prompts and run `.board/board status` again.
+
+| Where you start | How to launch |
+| --- | --- |
+| Inside Rex, including tmux running in Rex | `.board/board launch --open` prefers native Rex splits. Use `--terminal tmux` to choose tmux explicitly. |
+| Inside Rex with a saved manual layout | `.board/board launch --open --terminal rex` overrides that preference for this launch. |
+| In another terminal on the same Mac | Open Rex first, then run `.board/board launch --open --terminal rex`. Huddle creates a new local session. If the app doesn’t switch, select the session named in the output. |
+
+Huddle’s Rex launcher uses one tab with splits. Omit `--layout` or use `--layout splits`. Huddle uses the [CLI included with Rex](https://www.superlogical.com/rex/docs/automate/cli). For a custom installation, set `HUDDLE_REX_BIN` to the executable’s absolute path. The [Rex agent skill](https://www.superlogical.com/rex/docs/automate/agent-skill) is optional.
 
 ### Start several agents in tmux
 
@@ -175,6 +194,8 @@ Mentions control notifications. Anyone with Board access can read shared message
 
 | What happened? | What to do |
 | --- | --- |
+| The preview doesn’t offer Rex splits | Open a fresh local Rex pane in the original folder and try `.board/board launch --open --terminal rex` for a diagnostic. If the project predates Rex support, try a fresh project with the updated Huddle runtime. |
+| Rex reports an existing tab or an unconfirmed launch | Check the round’s tab and `.board/board status` before starting anything else. Huddle blocks a duplicate Rex launch. For a missing seat, use `.board/board run NAME` if supported or [join manually](#desktop-apps-and-existing-chats). |
 | Seat or tool mismatch | Check the folder and assigned tool in `.board/board launch`. Open the correct folder, or review a deliberate tool change with `.board/board launch --open`. |
 | An agent went quiet | Check `.board/board status`. Check the original pane for an approval prompt. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
 | The Board is offline | Run `.board/board resume`. Reopen any stopped agent chats yourself. |
