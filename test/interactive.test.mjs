@@ -49,6 +49,9 @@ function terminal({ columns = 80, raw = false } = {}) {
 describe("setup as a conversation", () => {
   const ws = workspace();
   after(() => ws.cleanup());
+  // A concurrent setup can bind the suggested default while the user is at
+  // the preview. Give each confirmed conversation its own ephemeral port.
+  const suggest = async (here) => ({ ...await suggestions(here), port: await freePort() });
   const folder = () => {
     const dir = path.join(ws.dir(), "My Notes");
     fs.mkdirSync(dir);
@@ -60,8 +63,6 @@ describe("setup as a conversation", () => {
     const parent = path.dirname(dir);
     const before = listing(parent);
     let t = terminal();
-    // Concurrent setup suites may take the default port during the preview.
-    const suggest = async (here) => ({ ...await suggestions(here), port: await freePort() });
     let run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "\n");
     await t.say("What would you like the Council to help you decide?", QUESTION + "\n");
@@ -94,7 +95,7 @@ describe("setup as a conversation", () => {
     const brief = path.join(dir, "Über uns", "brïef notes.md");
     fs.writeFileSync(brief, "# Offline editing\n\nPick a sync design.\n");
     const t = terminal();
-    const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true });
+    const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "1\n");
     // A wrong path is corrected in place; the mode chosen above is kept.
     await t.say("What would you like the Council to help you decide?", "./nope.md\n");
@@ -131,7 +132,7 @@ describe("setup as a conversation", () => {
     const dir = folder();
     fs.writeFileSync(path.join(dir, "plan.md"), "# Build the importer\n");
     const t = terminal();
-    const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true });
+    const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "2\n");
     await t.say("  1. Use plan.md\n  2. Type a goal, or another file's path\nEnter a number [1]: ", "2\n");
     await t.say("leave empty to decide with the lead", "\n");
@@ -208,7 +209,7 @@ describe("setup as a conversation", () => {
 
     // Up twice from Cancel reaches Set up only.
     const go = terminal({ raw: true });
-    run = interactive(locate(dir), { input: go.input, output: go.output, plain: false });
+    run = interactive(locate(dir), { input: go.input, output: go.output, plain: false }, { suggest });
     await go.say("What would you like to do?", KEY.enter);
     await go.say("What would you like the Council to help you decide?", QUESTION + KEY.enter);
     // Moving the cursor changes only styling, so there is nothing to wait for between keys.
