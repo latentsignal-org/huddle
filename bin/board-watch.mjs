@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { parseDurationMs } from "../lib/cli-args.mjs";
+import { readinessNotice } from "../lib/council.mjs";
 import { acknowledge, acquire, checkpoint, dispatch, heartbeat, HEARTBEAT, inbox, readDelivery, release } from "../lib/delivery.mjs";
 import { readerFor, reconcile, routePage, verifySeat } from "../lib/feed.mjs";
 import { closedStatus, ended, swarmWrite } from "../lib/swarm.mjs";
@@ -44,7 +45,7 @@ function limit(action, args) {
 
 export function notice(batch, replayed) {
   const { items, batchId, ackCommand } = batch;
-  const sample = items.slice(0, 5).map((item) => item.sender + " #" + item.messageId +
+  const sample = items.slice(0, 5).map((item) => item.kind === "readiness" ? "Huddle · " + item.type : item.sender + " #" + item.messageId +
     (item.threadId === item.messageId ? "" : " in #" + item.threadId));
   if (items.length > sample.length) sample.push("+" + (items.length - sample.length) + " more, inspect status --json");
   const summary = display(items[0].text.replace(/\s+/gu, " ").trim()).slice(0, 160);
@@ -76,6 +77,30 @@ function activityHint(cfg, wake) {
     watcher.on("error", () => watcher.close());
   } catch { /* the SDK long poll works alone */ }
   return () => { clearTimeout(timer); watcher?.close(); };
+}
+
+// Only the facilitator watches member check-ins, listener leases and acks.
+// Watch the containing directories because records are replaced atomically.
+// A missed hint is reconciled on the next successful Board poll.
+function councilHints(cfg, wake) {
+  const watchers = [];
+  let timer;
+  function watch(dir, names) {
+    try {
+      const watcher = fs.watch(dir, { persistent: false }, (_, name) => {
+        if (name && !names.includes(name)) return;
+        timer ??= setTimeout(() => { timer = null; wake(); }, 80);
+      });
+      watcher.on("error", () => watcher.close());
+      watchers.push(watcher);
+    } catch { /* polling is sufficient when a worktree cannot be watched */ }
+  }
+  watch(cfg.dir, ["config.json", "_session.json", "phase"]);
+  for (const member of cfg.seats) {
+    const box = inbox(cfg, member);
+    watch(box.home, ["_session.json", "_watch.json", path.basename(box.file)]);
+  }
+  return () => { clearTimeout(timer); for (const watcher of watchers) watcher.close(); };
 }
 
 // No serial queue of background processes. This process owns its parent session,
@@ -129,6 +154,16 @@ export async function listen(cfg, seat, action, args) {
   process.stdout.on("error", terminate);
   process.stdout.on("close", terminate);
   let state;
+  const facilitator = cfg.layout === 2 && cfg.mode === "council" && seat === cfg.facilitator;
+  const milestone = () => {
+    // Missing or interrupted local records cannot establish readiness.
+    // Keep Board delivery alive so the facilitator can still receive help.
+    try { return readinessNotice(cfg, state.lastReadiness); }
+    catch { return null; }
+  };
+  const stopHints = facilitator && councilHints(cfg, () => {
+    if (longPoll && milestone()) longPoll.abort();
+  });
   const fields = () => ({ profile: seat, elapsedSec: Math.round((Date.now() - started) / 1000), cursors: state.cursors });
   const say = (obj) => dispatch(box, token, null, () => output(stream ? "closed · " + cfg.round : text ? display(obj.status + " · " + cfg.round) : JSON.stringify(obj)));
   const sent = new Set();
@@ -229,6 +264,14 @@ export async function listen(cfg, seat, action, args) {
             for (const id of sent) if (!pending.has(id)) sent.delete(id);
           }
         } else heartbeat(box, token, true);
+        if (facilitator && !advanced) {
+          const readiness = milestone();
+          if (readiness) {
+            const saved = checkpoint(box, token, { cursor: state.cursor, items: [], readiness }, { closed });
+            if (!saved) continue;
+            state = saved;
+          }
+        }
         if (outage) console.error("Board reconnected for " + seat + ".");
         outage = false;
         backoff = 250;
@@ -274,6 +317,7 @@ export async function listen(cfg, seat, action, args) {
     if (closing) return void say(closing);
     throw error;
   } finally {
+    if (stopHints) stopHints();
     cancelHint?.();
     clearInterval(monitor);
     clearInterval(pulse);

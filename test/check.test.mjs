@@ -182,7 +182,7 @@ test("a member must be able to create the shared lock before check records a joi
       catch (error) { console.error(error.message); process.exitCode = 1; }`,
   ], { input: JSON.stringify(f.round) });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /shared round lock.*check --seat ada/);
+  assert.match(result.stderr, /shared round lock.*one-time approval.*exact command.*Stop if refused.*check --seat ada/);
   assert.ok(result.stderr.includes(dir));
   assert.equal(readJoin(home), null);
   assert.equal(f.board(roots.ada, "check").seat, "ada");

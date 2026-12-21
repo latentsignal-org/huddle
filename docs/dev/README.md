@@ -27,12 +27,16 @@ See the [Rex walkthrough](../../README.md#start-several-agents-in-rex) for the u
 | Review context | Adapter behavior |
 | --- | --- |
 | Inside Rex on macOS | Verify the block and session with `whoami --json`. Create a tab with `window new` in that session. Recheck the caller before each split. |
-| Outside Rex with `--terminal rex` | Create a local session with `new`. If `session.select` fails, print the session name for manual selection. Switching the visible app can require [Remote Control](https://www.superlogical.com/rex/docs/automate/agent-skill). |
+| Outside Rex with `--terminal rex` | Create a local session with `new`. Print the session and tab for manual selection. Switching the visible app can require [Remote Control](https://www.superlogical.com/rex/docs/automate/agent-skill). |
 | Caller or server cannot be verified | Automatic detection offers individual steps. An explicit Rex request reports the error. Neither path silently opens tmux panes. |
 
 Splits target the full block IDs returned by Rex. For four seats, split the first pane to the right, then split each top pane below. Each pane receives `--cwd` and a literal command with `--shell=none`. Huddle never sends keystrokes or reads pane contents. The experimental `agy -i` route is confined to the reviewed Rex launch. The read-only manifest and `run` keep the standard manual route.
 
-The primary checkout’s `.board/<mode>/<round>/_launch/_rex.json` records the session ID, window ID and block ID for each launched seat. A `pending` entry marks an unconfirmed creation. The next review checks the recorded window against Rex’s live window list. A live window, unreadable record or unconfirmed creation blocks another Rex launch. Inspect the existing panes and start only missing agents individually.
+After the user confirms, Huddle asks macOS to foreground the bundled app. The server’s active window can differ from the selected tab on screen. Request `session.select` with both full IDs only when there is one connected local Mac app client. If selection is unavailable, show the tab name and the ⌘K session shortcut. Never change Remote Control settings.
+
+The primary checkout’s `.board/<mode>/<round>/_launch/_rex.json` records session and window IDs and labels, plus a block ID per seat. Older records without labels still work. A `pending` entry marks an unconfirmed creation. Unreadable or unconfirmed records block another Rex launch. A live window blocks a second group launch.
+
+For `launch --open --terminal rex --seat NAME`, check the old block is absent from all local sessions and identify a recorded sibling in the original window. Repeat the checks under the round’s Rex lock after review. Split only that sibling and update the replaced ID. If the pane moved or the layout changed during review, stop. A retry uses the usual listener, assignment and duplicate-start checks.
 
 `.board/board status --json` exposes the saved IDs under `rex`. Both `status` and `resume` read this record without querying Rex. After each launch group, the review waits up to ten seconds for fresh Board check-ins. A check-in confirms the seat joined. Check listener health separately with `status`.
 
@@ -76,6 +80,12 @@ Use `post --question 'question'` for user input. A user can reply on the Board. 
 4. While the round is open, immediately reattach a one-shot listener using the returned `restartCommand` after running `ackCommand`. Verify the listener in `status --json`. If the host cannot return a completion to an idle chat, tell the user to resume that chat. Older launchers without a recipe use their original consuming commands and have no `ack`.
 
 `bin/board-watch.mjs` keeps one read-only SDK feed, with event selection in `lib/feed.mjs` and ownership, checkpoints and replay in `lib/delivery.mjs`. The listener reports a host only when its process has an unambiguous tool marker. Markers are hints and cannot authenticate an agent. A disagreement with the assignment appears as `tool_mismatch` in Council readiness.
+
+Use `status --watch` from the project launcher for a compact progress view. It refreshes the same read-only status data every three seconds, stops on closure or a round change, and never acquires a listener. Ctrl+C stops the view. Use `status --json` separately for a single machine-readable snapshot.
+
+The facilitator watches the local join and delivery records in addition to the Board feed. The next successful poll reconciles missed file events. A `council.ready` or `council.acknowledged` batch uses normal replay and acknowledgment, without advancing the Board cursor or creating a post. Each revised decision has its own receipt check. Always verify current status before advancing.
+
+`working` is a status hint for up to three minutes after a current timed Council phase reaches a member with a paused listener, or while a Swarm worker holds a valid claim. It cannot establish listener readiness. A closed round displays the outcome and stops suggesting listener recovery.
 
 After a one-shot batch, `processing` counts toward readiness and prevents another launch for up to 30 seconds after first emission or acknowledgment. A replay does not renew this grace period. The listener’s `active` field still reports whether it has a live lease. A notification means a batch is available. It cannot prove a model received it, read it or acted on it.
 
@@ -147,8 +157,10 @@ For routine launch and listener checks, use low reasoning effort when supported.
 
 1. Start Huddle inside Rex. Set up a Council with a blank question, a facilitator and three CLI members. Cancel the launch review once. Verify that no new tab appeared.
 2. Run `.board/board launch --open` and stage the members. Verify that the facilitator opens alone in the original checkout. Approve the brief and confirm the other three panes appear in their own worktrees.
-3. Compare the pane labels with `.board/board status --json`. Check that every seat joins and starts listening. Repeat the launch review and verify it leaves the existing tab intact.
-4. In a fresh Swarm, use `.board/board launch --open --terminal rex` from outside Rex. Confirm the session is visible in the app. A running server can create panes with no app window attached. Check the lead’s worktree and a worker’s claim, handoff and completion. Ask the lead to publish the outcome and close the round. Verify the listeners stop and the Board stays available.
+3. Compare the pane labels with `.board/board status --json`. Follow `.board/board status --watch` from the original tab. Stop the view with Ctrl+C and confirm that all listeners remain attached.
+4. Simulate a failed start in one disposable member pane. Confirm a second group launch is blocked. After the failed pane exits, try `launch --open --terminal rex --seat NAME`. Cancel once, then confirm. Check that only the replaced block ID changes. Verify the facilitator receives a readiness notice after the last member joins.
+5. Observe a long submission and a decision revision. Check the new acknowledgments, read the outcome and verify that the live view exits with closed seats.
+6. In a fresh Swarm, use `.board/board launch --open --terminal rex` from outside Rex. Confirm the session is visible in the app. A running server can create panes with no app window attached. Check the lead’s worktree and a worker’s claim, handoff and completion. For a sandboxed check, verify that the agent asks for the exact command once and respects the answer. Ask the lead to publish the outcome and close the round. Verify the listeners stop and the Board stays available.
 
 ## Changing things safely
 

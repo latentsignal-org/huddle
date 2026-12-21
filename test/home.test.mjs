@@ -85,7 +85,7 @@ test("blank first run without a global command hands off once, then home follows
   b(f.root, "advance", "closed", "Choose CSV.\nDissent recorded. Reopen after a pilot.");
   const closed = await f.pty([], { steps: [enter("View the decision")] });
   assert.match(closed.output, /Dissent recorded\. Reopen after a pilot/);
-  assert.doesNotMatch(closed.output, /Choose one CLI|Run .* in this terminal/);
+  assert.doesNotMatch(closed.output, /Choose one CLI|Run .* in this terminal|disconnected|recover the session|No check-in/);
   assert.equal(f.starts().length, 3);
   assert.doesNotMatch(ok(f.cli([])).stdout, /What would you like to do|CLI found/);
 });

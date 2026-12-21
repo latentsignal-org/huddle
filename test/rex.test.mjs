@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { launchPlan } from "../lib/launch-plan.mjs";
 import { review } from "../lib/review.mjs";
-import { rexAdapter, rexRecord, rexSplit } from "../lib/rex.mjs";
+import { rexAdapter, rexRecord, replacementSplit, rexSplit } from "../lib/rex.mjs";
 import { writeJson } from "../lib/project.mjs";
 import { JOIN, joinInstruction } from "../lib/setup.mjs";
 import { CANCEL } from "../lib/ui.mjs";
@@ -34,6 +34,27 @@ const out = (obj) => console.log(JSON.stringify(obj));
 if (cmd === "whoami") {
   if (FAIL === "offline") process.exit(4);
   out({ session_id, block_id: FAIL === "caller" ? id("block", 98) : REX_BLOCK });
+} else if (cmd === "ls") {
+  out({ sessions: [{ session_id, label: "Local QA" }] });
+} else if (cmd === "client" && sub === "ls") {
+  const app = { client_id: id("client", 1), info: { kind: "app", platform: "macos" },
+    principal: { kind: "peer", transport: "unix" }, connection_state: "connected" };
+  const second = { ...app, client_id: id("client", 2) };
+  if (FAIL !== "ambiguous") second.principal = { transport: "tcp" };
+  out({ clients: [app, second, { info: { kind: "cli" } }] });
+} else if (cmd === "-C") {
+  process.exit(1); // Remote Control disabled
+} else if (cmd === "focus") {
+} else if (cmd === "block" && sub === "ls") {
+  if (FAIL === "list") { console.log("???"); process.exit(0); }
+  const live = LIVE || FAIL === "moved";
+  const missing = fs.existsSync(LOG + ".returned") ? 0 : Number(process.env.MISSING);
+  const ids = [1, 2, 3, 4].filter((n) => live && n !== missing).map((n) => id("block", n));
+  if (args.includes("--all")) {
+    for (const id of ids) console.log(id);
+  } else if (arg("-w") === window_id && arg("-s") === session_id) {
+    out({ blocks: ids.map((block_id) => ({ block_id, window_id: FAIL === "tab" ? id("window", 9) : window_id })) });
+  } else process.exit(3);
 } else if (cmd === "window" && sub === "ls") {
   if (LIVE) console.log(window_id);
 } else if (cmd === "block" && sub === "rename") {
@@ -83,8 +104,9 @@ async function team(t, mode = "council", defer = false) {
   const run = async (flags = {}, answer = "now") => {
     const plan = await launchPlan(f.root, planOptions);
     ui.select = async ({ options }) => {
-      assert.ok(options.some((o) => o.value === answer), shown.join("\n"));
-      return answer;
+      const choice = typeof answer === "function" ? answer(options) : Array.isArray(answer) ? answer.shift() : answer;
+      assert.ok(options.some((o) => o.value === choice), shown.join("\n"));
+      return choice;
     };
     try { return await review(plan, flags, null, { ui, planOptions, rexOptions }); }
     catch (error) {
@@ -136,11 +158,18 @@ test("inside Rex a reviewed Council uses the caller's session, even with tmux hi
   assert.equal(fs.existsSync(env.LOG), false);
   await run({ terminal: "tmux" }, CANCEL);
   assert.equal(fs.existsSync(env.LOG), false);
+  let activated = 0;
+  rexOptions.foreground = () => { activated++; };
   await run({}, CANCEL);
   assert.equal(rexRecord(f.round), null);
-  assert.ok(calls().every((c) => c.args[2] === "whoami"));
+  assert.equal(activated, 0);
+  assert.ok(calls().every((c) => ["whoami", "ls"].includes(c.args[2])));
+  assert.match(shown.join("\n"), /⌘K → Local QA · tab Council r1/);
   await run();
   assert.match(shown.join("\n"), /Rex · native splits in a new tab.*[\s\S]*Experimental.*[\s\S]*all launched seats checked in/);
+  assert.equal(activated, 1);
+  assert.match(shown.join("\n"), /Select the Council r1 tab in Rex/);
+  assert.ok(calls().some((c) => c.args.includes("session.select") && c.args.includes("window_id=" + id("window", 1))));
   const logs = calls();
   assert.ok(logs.every((c) => !c.REX_SERVER && !c.REX_CLIENT && c.args[0] === "--autostart=false"));
   const commands = logs.map((c) => c.args.slice(2));
@@ -165,11 +194,16 @@ test("inside Rex a reviewed Council uses the caller's session, even with tmux hi
   assert.ok(status.seats.every((s) => s.joinedAt));
   assert.equal(status.rex.blocks.agy, block(4));
   assert.equal(status.rex.sessionId, id("session", 1));
+  assert.equal(status.rex.sessionLabel, "Local QA");
+  assert.equal(status.rex.windowLabel, "Council r1");
   assert.doesNotMatch(JSON.stringify(status.rex), /prompt|BOARD_URL|argv/);
   env.LIVE = "yes";
   assert.throws(() => rexAdapter(f.round, rexOptions), /already has a Rex window/);
-  assert.match(ok(f.cli(["resume"])).stdout, /recorded window/);
+  assert.match(ok(f.cli(["resume"])).stdout, /Local QA · tab Council r1 · recorded window/);
   assert.equal(agents().length, 4);
+  const { sessionId, windowId } = status.rex;
+  writeJson(path.join(f.round.dir, "_launch", "_rex.json"), { sessionId, windowId, blocks: { facilitator: block(1) } });
+  assert.throws(() => rexAdapter(f.round, { ...rexOptions, seat: "agy" }), /No recorded Rex pane for agy/);
   delete env.LIVE;
   assert.doesNotThrow(() => rexAdapter(f.round, rexOptions));
   writeJson(path.join(f.round.dir, "_launch", "_rex.json"), { windowId: id("window", 1) });
@@ -198,11 +232,15 @@ test("outside Rex a Swarm uses a new local session and reports missing check-ins
   const opened = calls().find((c) => c.args[2] === "new").args;
   assert.equal(opened[opened.indexOf("--window") + 1], "Swarm r1");
   assert.equal(rexRecord(f.round).sessionId, id("session", 2));
+  assert.deepEqual(calls().find((c) => c.args[2] === "-C").args.slice(2),
+    ["-C", id("client", 1), "do", "session.select", "session_id=" + id("session", 2), "window_id=" + id("window", 1)]);
   assert.deepEqual(agents().map((a) => a.seat), ["claude", "agy", "gemini"]);
   assert.deepEqual(agents().at(-1).args, []);
   assert.match(shown.join("\n"), /Select Huddle.*[\s\S]*awaiting check-in from gemini/);
   assert.ok(calls().every((c) => !["send", "send-key", "capture", "kill", "skill"].includes(c.args[2])));
-  assert.equal(f.board(f.root, "status", "--json").seats.at(-1).joinedAt, null);
+  const status = f.board(f.root, "status", "--json");
+  assert.equal(status.seats.at(-1).joinedAt, null);
+  assert.match(status.seats.at(-1).recovery, /approval prompts.*launch --open --terminal rex --seat gemini/);
 });
 
 test("Rex fails safely for stale callers, an offline server or an unconfirmed split", async (t) => {
@@ -217,5 +255,66 @@ test("Rex fails safely for stale callers, an offline server or an unconfirmed sp
   await assert.rejects(run({ terminal: "rex" }), /Stopped the remaining/);
   assert.equal(agents().length, 1);
   assert.equal(rexRecord(f.round).pending, "claude");
+  assert.throws(() => rexAdapter(f.round, { ...rexOptions, seat: "claude" }), /unconfirmed/);
   assert.throws(() => rexAdapter(f.round, rexOptions), /unconfirmed/);
+});
+
+test("only a missing Rex pane can be replaced after review, preserving the rest of the round", async (t) => {
+  const { f, env, run, calls, agents, shown } = await team(t);
+  Object.assign(env, { REX_BLOCK: block(99), SKIP: "agy" });
+  await run();
+  const original = rexRecord(f.round);
+  const one = { terminal: "rex", seat: "agy" };
+  env.FAIL = "moved";
+  await assert.rejects(run(one), /moved to another tab/);
+  env.LIVE = "yes";
+  await assert.rejects(run(one), /still exists/);
+  env.MISSING = "4";
+  env.FAIL = "list";
+  await assert.rejects(run(one), /Cannot verify/);
+  env.FAIL = "tab";
+  await assert.rejects(run(one), /Cannot verify the recorded Rex tab/);
+  delete env.FAIL;
+  delete env.SKIP;
+  await assert.rejects(run({ terminal: "rex" }), /--seat NAME/);
+  await run(one, ["edit", "agy", "tool", "claude/cli", "now", CANCEL]);
+  assert.equal((await launchPlan(f.root)).manifest.seats.at(-1).tool, "agy");
+  assert.deepEqual(rexRecord(f.round), original);
+  assert.equal(agents().length, 4);
+  await run(one, ["edit", "agy", "tool", "claude/cli", "now", "retry"]);
+  assert.equal(agents().at(-1).tool, "claude");
+  assert.match(shown.join("\n"), /replace only the closed pane for agy/);
+  const opens = calls().map((c) => c.args.slice(2)).filter((args) => args.includes("--shell=none"));
+  assert.equal(opens.length, 5);
+  assert.deepEqual(opens.at(-1).slice(0, 7), ["split", "-s", original.sessionId, "-b", block(2), "--split=below", "--focus=false"]);
+  assert.deepEqual(rexRecord(f.round), { ...original, blocks: { ...original.blocks, agy: block(5) } });
+  assert.deepEqual(agents().map((a) => a.seat), ["facilitator", "claude", "codex", "agy", "agy"]);
+  assert.ok(f.board(f.root, "status", "--json").seats.every((s) => s.joinedAt));
+});
+
+test("a returned block after review prevents a duplicate and multiple app clients are left alone", async (t) => {
+  const { f, env, run, calls, agents, shown } = await team(t);
+  env.FAIL = "ambiguous";
+  await run({ terminal: "rex" });
+  assert.ok(calls().every((c) => !c.args.includes("session.select")));
+  const original = rexRecord(f.round);
+  env.LIVE = "yes";
+  env.MISSING = "2";
+  await assert.rejects(run({ terminal: "rex", seat: "claude" }, (options) => {
+    if (!options.some((o) => o.value === "retry")) return "now";
+    fs.writeFileSync(env.LOG + ".returned", "");
+    return "retry";
+  }), /Stopped the remaining/);
+  assert.match(shown.join("\n"), /still exists/);
+  assert.deepEqual(rexRecord(f.round), original);
+  assert.equal(agents().length, 4);
+});
+
+test("a replacement uses a surviving sibling and never an unrelated Rex block", () => {
+  const grid = [1, 2, 3, 4];
+  assert.deepEqual(grid.map((missing) => replacementSplit(grid, missing, new Set(grid.filter((n) => n !== missing)))),
+    [{ anchor: 3, direction: "above" }, { anchor: 4, direction: "above" },
+      { anchor: 1, direction: "below" }, { anchor: 2, direction: "below" }]);
+  assert.deepEqual(replacementSplit([1, 2], 1, new Set([2])), { anchor: 2, direction: "left" });
+  assert.throws(() => replacementSplit(grid, 1, new Set([99])), /No confirmed sibling/);
 });

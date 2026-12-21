@@ -70,13 +70,16 @@ Check progress from another terminal in the original folder.
 .board/board status
 ```
 
-Status is a timestamped snapshot. Run it again to refresh. Look for **Board online** and read the **Next** line. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
+Look for **Board online** and read the **Next** line. For a live view, run `.board/board status --watch`. It shows elapsed time for agents still checking in, then whether each has joined and is listening. Press **Ctrl+C** to stop watching. Your agents keep running. If you see `Brief · awaiting user`, return to the facilitator chat to finish approving and publishing the brief.
 
 - **Awaiting first join** means the seat has never checked in. Open its assigned folder and use the printed instructions. **Awaiting check-in** means Huddle requested a launch. Check that pane for a draft or permission prompt before starting another session.
 - **Joined** means the agent checked in from its assigned folder. **Listening** means it has a live connection to the Board.
 - **Processing** gives a chat up to 30 seconds after receiving or acknowledging a batch to restart its listener. Give it a moment before intervening.
+- **Working** means the member recently received the current Council phase or the worker holds an active task claim. The listener is paused. Check the pane if the agent stops making progress.
 - **Batch pending** means the agent has messages to handle. Check the original chat for permission prompts and ask the agent to review its pending batch and start listening again.
 - **Awaiting acknowledgment** names the members who still need to review the decision. If a late constraint changes the recommendation, ask the facilitator to publish a revision with `revise`. Each member can post dissent before acknowledging each notice. The facilitator can close once everyone has acknowledged.
+
+The facilitator’s listener gets a notice when the approved brief and all seats are ready, and another when everyone acknowledges a decision. The facilitator checks status before advancing. When the round ends, seats show **Closed**. You can leave their listeners stopped.
 
 Run `npx @latentsignal/huddle` again to return to the home screen. Choose **Open collaboration board** to follow the discussion in your browser. When the Council closes, choose **View the decision** to read the recommendation, evidence and disagreements.
 
@@ -129,7 +132,7 @@ If the agent can’t find the skill, ask it to read `.agents/skills/swarm-board/
 
 Each member needs its own worktree and access to a few shared resources in the original project. The join check verifies Git, connects to the project’s local Board and tries a temporary lock in the shared round folder. A sandbox can block these steps even when setup worked in your terminal.
 
-Review the paths in the error. Limit access to reading the project’s Git metadata and Huddle runtime and records, writing this round’s state (for example `.board/council/r1`), and connecting to the displayed `127.0.0.1` Board address. Repeat the seat’s join instruction in the same chat. Huddle leaves your agent’s permission settings unchanged.
+Check the command and paths in the prompt. If your agent offers one-time approval, you can approve just the join check. If it stopped after a sandbox error, ask it to retry the same check with one-time approval. Limit access to reading the project’s Git metadata and Huddle runtime and records, writing this round’s state (for example `.board/council/r1`), and connecting to the displayed `127.0.0.1` Board address. Huddle leaves your agent’s permission settings unchanged.
 
 Swarm workers also need to save a private receipt for each claim. The bundled Board uses `~/.config/board/claims` or `$XDG_CONFIG_HOME/board/claims`. Huddle checks that directory when a worker joins and just before it claims a task. If a worker reports an unconfirmed claim, pause work. Check the original chat for permission prompts and restore the same Board port, home and config directory. Have the assigned worker run `heartbeat ID` through its pinned launcher. If the receipt is lost, wait for expiry and claim again only when the task is ready and still assigned to that worker.
 
@@ -141,7 +144,7 @@ Open Rex on macOS. If you already set up a Council or Swarm, run this in a Rex p
 .board/board launch --open
 ```
 
-Look for **Rex · native splits** in the preview. Check the tools and folders before you approve. Huddle opens one new tab in your current Rex session. Each selected CLI agent starts in its assigned folder. A four-seat Council might look like this.
+Look for **Rex · native splits** and the session name in the preview. Check the tools and folders before you approve. Huddle opens one new tab in your current Rex session and asks macOS to bring Rex forward. Each selected CLI agent starts in its assigned folder. A four-seat Council might look like this.
 
 ```text
 Council r1
@@ -152,6 +155,8 @@ Council r1
 └───────────────────┴───────────────────┘
 ```
 
+**Can’t see your agents?** In Rex, press **⌘K** and select the session shown in the launch preview or `.board/board status`. Open the named tab, for example **Council r1**. You can keep Remote Control turned off.
+
 For a staged Council, only the facilitator opens at first. The other panes appear when the facilitator publishes your approved brief. Ctrl+C in the original tab cancels pending starts and leaves open chats running.
 
 **Check each pane for trust or permission prompts.** Huddle passes the join instruction to Antigravity CLI with `agy -i` (experimental). For Gemini CLI, paste the instruction once after folder trust. Huddle waits up to ten seconds for check-ins after each group starts. If a seat is still missing, finish any prompts and run `.board/board status` again.
@@ -161,6 +166,14 @@ For a staged Council, only the facilitator opens at first. The other panes appea
 | Inside Rex, including tmux running in Rex | `.board/board launch --open` prefers native Rex splits. Use `--terminal tmux` to choose tmux explicitly. |
 | Inside Rex with a saved manual layout | `.board/board launch --open --terminal rex` overrides that preference for this launch. |
 | In another terminal on the same Mac | Open Rex first, then run `.board/board launch --open --terminal rex`. Huddle creates a new local session. If the app doesn’t switch, select the session named in the output. |
+
+**If a pane closed**, check the original chat and `.board/board status` first. Once you’re sure the agent stopped, you can replace just its pane. For example, to restart the seat named `agy`, run this from the original folder.
+
+```bash
+.board/board launch --open --terminal rex --seat agy
+```
+
+Review the selection and confirm the retry. You can change that seat’s tool during review. Huddle checks for the old pane across Rex sessions and uses a surviving teammate’s pane to recreate the split. Other agents stay where they are. If the pane still exists, return to it.
 
 Huddle’s Rex launcher uses one tab with splits. Omit `--layout` or use `--layout splits`. Huddle uses the [CLI included with Rex](https://www.superlogical.com/rex/docs/automate/cli). For a custom installation, set `HUDDLE_REX_BIN` to the executable’s absolute path. The [Rex agent skill](https://www.superlogical.com/rex/docs/automate/agent-skill) is optional.
 
@@ -195,7 +208,8 @@ Mentions control notifications. Anyone with Board access can read shared message
 | What happened? | What to do |
 | --- | --- |
 | The preview doesn’t offer Rex splits | Open a fresh local Rex pane in the original folder and try `.board/board launch --open --terminal rex` for a diagnostic. If the project predates Rex support, try a fresh project with the updated Huddle runtime. |
-| Rex reports an existing tab or an unconfirmed launch | Check the round’s tab and `.board/board status` before starting anything else. Huddle blocks a duplicate Rex launch. For a missing seat, use `.board/board run NAME` if supported or [join manually](#desktop-apps-and-existing-chats). |
+| Rex reports an existing tab | Return to the named tab. Use the [single-seat retry](#start-several-agents-in-rex) only if an agent’s pane closed. |
+| Rex reports an unconfirmed launch | Inspect the panes and `.board/board status`. Huddle blocks another Rex launch. For a confirmed missing seat, use `.board/board run NAME` if supported or [join manually](#desktop-apps-and-existing-chats). |
 | Seat or tool mismatch | Check the folder and assigned tool in `.board/board launch`. Open the correct folder, or review a deliberate tool change with `.board/board launch --open`. |
 | An agent went quiet | Check `.board/board status`. Check the original pane for an approval prompt. A listener can receive a message while the chat stays idle. Resume the existing chat and repeat the join instruction before starting another session. |
 | The Board is offline | Run `.board/board resume`. Reopen any stopped agent chats yourself. |

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { fixture } from "./fixture.mjs";
 import { freePort, ok, stop } from "./helpers.mjs";
 import { changeTask, taskState } from "../lib/tasks.mjs";
@@ -142,10 +143,21 @@ test("workers probe claim storage before joining and before taking a lease", asy
   const launch = ok(f.cli(["launch"])).stdout;
   assert.ok(launch.includes(store) && launch.includes(f.project.url));
   assert.match(launch, /approval prompts.*permissions unchanged/);
+  // A sandboxed write is different from a broken configuration. Exercise
+  // the installed probe under Node's permission model, even when CI is root.
+  const access = pathToFileURL(path.join(f.round.runtime, "lib/access.mjs"));
+  const blocked = f.command(ada, process.execPath, ["--permission", "--allow-fs-read=*", "--input-type=module", "--eval",
+    `import { checkClaimStore } from ${JSON.stringify(access.href)};
+     try { checkClaimStore(); } catch (error) { console.error(error.message); process.exitCode = 1; }`]);
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /No claim was requested.*one-time approval.*exact command.*Stop if refused/);
+  assert.ok(blocked.stderr.includes(store));
+  assert.ok(!fs.existsSync(store));
   fs.writeFileSync(store, "denied", { flag: "wx" });
   const failed = f.raw(ada, ["check"]);
   assert.match(failed.stderr, /Cannot save Board claims.*No claim was requested/);
   assert.ok(failed.stderr.includes(store));
+  assert.doesNotMatch(failed.stderr, /one-time approval/);
   f.board(boss, "check");
   f.board(f.root, "check");
   const status = () => f.board(boss, "status", "--json");

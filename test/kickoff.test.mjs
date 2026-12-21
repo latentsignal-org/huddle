@@ -200,7 +200,26 @@ for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcom
   assert.match(close(outcome).stderr, /Waiting for bo to acknowledge/);
   assert.equal(fs.existsSync(path.join(c.dir, "_advances/closed.json")), false);
   assert.deepEqual(status(f).decision.pending, ["bo"]);
+  // Clear ordinary receipts and dissent before waiting for a local ack.
+  function drainFacilitator() {
+    for (let i = 0; i < 20; i++) {
+      const batch = b(f.root, "catchup");
+      if (!batch.batchId) return;
+      assert.ok(!batch.items.some((item) => item.type === "council.acknowledged"));
+      b(f.root, "ack", batch.batchId);
+    }
+    assert.fail("facilitator inbox did not drain");
+  }
+  drainFacilitator();
+  const waiting = watchProcess(f.start(f.root, ["chunk", "--chunk", "15s"]));
+  streams.push(waiting);
+  await waiting.wait(() => health(inbox(c, "facilitator")).status === "listening");
   b(c.roots.bo, "ack", bo.batchId);
+  await waiting.wait((s) => s.done);
+  assert.equal(await waiting.closed, 0, waiting.detail());
+  const notified = JSON.parse(waiting.stdout);
+  assert.equal(notified.items[0].type, "council.acknowledged");
+  assert.deepEqual(b(f.root, "ack", notified.batchId).ids, []);
   if (kind === "deferred") {
     const notice = "No hosted services in production. Choose A locally.";
     assert.match(f.raw(c.roots.ada, ["revise", notice]).stderr, /Only the facilitator/);
@@ -226,6 +245,15 @@ for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcom
     }
     b(f.root, "post", "Thanks for the clarification.");
     assert.deepEqual(status(f).decision.pending, []);
+    // Revisions require their own acknowledgments and a new notice.
+    const events = [];
+    for (let i = 0; i < 6; i++) {
+      const batch = b(f.root, "catchup");
+      if (!batch.batchId) break;
+      events.push(...batch.items.filter((item) => item.kind === "readiness"));
+      b(f.root, "ack", batch.batchId);
+    }
+    assert.deepEqual(events.map((item) => item.key), ["decision:" + update.message.id]);
     assert.deepEqual(fs.readFileSync(path.join(c.dir, "brief.md")), bytes);
   }
   const closed = JSON.parse(ok(close(outcome + "\n")).stdout);
@@ -235,6 +263,14 @@ for (const kind of ["deferred", "file"]) test(kind + " Council reaches an outcom
   assert.equal(result.phase, "closed");
   assert.equal(result.due, undefined);
   assert.match(result.outcome.body, /Reopen after/);
+  assert.equal(result.outcomeId, closed.message.id);
+  assert.equal(result.readiness, null);
+  assert.ok(result.seats.every((s) => s.state === "closed" && !s.recovery));
+  assert.equal(result.launch, undefined);
+  assert.equal(b(c.roots.bo, "status", "--json").seats[0].state, "closed");
+  const terminal = ok(f.cli(["status"])).stdout;
+  assert.match(terminal, /facilitator · .*closed/);
+  assert.doesNotMatch(terminal, /disconnected|check.in|not joined|listener paused|Reply in/);
   f.vb(null, "post", "user", "Later broadcast");
   assert.deepEqual(status(f).lastFromUser, result.lastFromUser);
   assert.equal(f.raw(f.root, ["timing", "1", "hurry"]).status, 1);
