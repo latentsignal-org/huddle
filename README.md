@@ -88,6 +88,18 @@ The lead assigns tasks. Workers claim them, run checks and report their commits.
 
 If someone needs your input, `.board/board status` shows the question and a link to answer it. When the lead finishes, run `npx @latentsignal/huddle` again and choose **View the outcome**. Review the lead’s branch and checks before deciding what to merge.
 
+### Close a Swarm
+
+Posting the final outcome leaves the team available for feedback. Once you’ve reviewed it, tell the lead **“Close the Swarm.”** The lead runs the pinned command from its own worktree. Here’s the command for round `r2`.
+
+```bash
+.board/swarm/r2/board close
+```
+
+Only the lead can close the round. Huddle checks for a published outcome and lists any tasks still outstanding, including active claims. Resolve those tasks before asking the lead to retry. Running `close` again returns the same result.
+
+Check `.board/board status` in the original project folder. `closed · Board online` means this round’s listeners have been signaled to stop and the Board is still available for review. Your discussion, task results, handoffs, branches and worktrees stay in place. Use `.board/board new` for further work.
+
 ## Ways to start agents
 
 From the original folder, use `.board/board launch` to see each seat’s tool, folder and join instructions without starting anything. Use `.board/board launch --open` to review or change assignments for this round.
@@ -154,7 +166,7 @@ Mentions control notifications. Anyone with Board access can read shared message
 | A worktree moved | Restore its recorded path and run `.board/board resume`. |
 | The Board port is occupied | Stop your project’s Board before moving it with `.board/board resume --port N`. Active Swarm task claims stay tied to the old port. Return to that port or wait for the claims to expire. |
 
-Use `.board/board new` to start another round from the current commit. The preview shows which folders Huddle can reuse and flags unmerged work. A new Swarm ends the previous Swarm. Earlier rounds keep their history and their own launchers, such as `.board/council/r1/board`.
+Use `.board/board new` to start another round from the current commit. The preview shows which folders Huddle can reuse and flags unmerged work. A new Swarm automatically ends any previous Swarm that is still open. Earlier rounds keep their history and their own launchers, such as `.board/council/r1/board`.
 
 ## What setup changes
 

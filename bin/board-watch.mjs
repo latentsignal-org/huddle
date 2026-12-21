@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { parseDurationMs } from "../lib/cli-args.mjs";
 import { acknowledge, acquire, checkpoint, dispatch, heartbeat, HEARTBEAT, inbox, readDelivery, release } from "../lib/delivery.mjs";
 import { readerFor, reconcile, routePage, verifySeat } from "../lib/feed.mjs";
-import { readRecord } from "../lib/state.mjs";
+import { closedStatus, ended, swarmWrite } from "../lib/swarm.mjs";
 import { batchText, detectedTool, outputFormat } from "../lib/text.mjs";
 import { display } from "../lib/tools.mjs";
 
@@ -28,8 +28,8 @@ function output(line) {
 
 function closure(cfg) {
   if (cfg.mode === "council") return fs.readFileSync(path.join(cfg.dir, "phase"), "utf8") === "closed" ? { status: "closed" } : null;
-  const ended = readRecord(path.join(cfg.dir, "ended.json"));
-  return ended && { status: "closed", round: cfg.round, next: ended.by };
+  const end = ended(cfg);
+  return end && closedStatus(end);
 }
 
 function limit(action, args) {
@@ -85,11 +85,20 @@ export async function listen(cfg, seat, action, args) {
   const box = inbox(cfg, seat);
   if (action === "ack") {
     if (args.length !== 1) throw Error("Use ack BATCH.");
+    if (cfg.mode === "swarm") return swarmWrite(cfg.dir, () => {
+      if (ended(cfg)) throw Error("This Swarm is closed. Its saved batches are read-only.");
+      return acknowledge(box, args[0]);
+    });
     return acknowledge(box, args[0]);
   }
   const text = ["wait", "catchup"].includes(action) && outputFormat(args) === "text";
   const duration = limit(action, args);
   const stream = action === "listen";
+  const alreadyClosed = closure(cfg);
+  if (alreadyClosed) {
+    output(stream || text ? "closed · " + cfg.round : JSON.stringify(alreadyClosed));
+    return;
+  }
   const started = Date.now();
   const deadline = started + duration;
   const parent = process.ppid;

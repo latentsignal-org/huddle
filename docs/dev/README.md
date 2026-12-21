@@ -83,6 +83,14 @@ Worker check-in and claim exercise the bundled Board CLI’s private claim direc
 
 Each status snapshot records `observedAt`. Use `seats[].state` for guidance on first join, a requested launch, pending batches or reconnection. Use `seats[].listener` for measured listener activity. Check the original chat for approval prompts when progress stalls. Silence alone cannot establish that approval is pending.
 
+### Swarm closure
+
+A lead can publish more than one outcome as feedback arrives. On an explicit request to close the round, the lead runs the pinned `close` command without arguments. It checks every verified queue. Only completed and canceled tasks are settled. Ready, waiting, blocked, failed and claimed tasks prevent closure. A claim that expires returns its task to ready. The command never cancels work or overrides an active claim.
+
+The launcher verifies the lead and worktree and checks the latest `post --outcome` against the round’s saved posting intent. Closure and pinned writes share a round lock. The immutable `ended.json` stores the round, `closedBy`, timestamp, `outcomeId` and Board cursor. Repeating the command returns the recorded result. A later Swarm can still retire a previous open Swarm using the existing `by` field, which names the successor. It leaves an explicit closure intact.
+
+Attached `listen`, `wait` and `chunk` processes observe the marker and exit. Closed rounds retain read access through `status`, `check`, `read` and `tasks`. The project’s Board keeps running and `resume` preserves the closed state. Existing rounds retain the commands of their pinned runtime.
+
 ## Removing Huddle
 
 Huddle has no uninstall command for a project. If you just want to pause, stop after step 2. Run `.board/board resume` in the project folder to come back.
