@@ -30,9 +30,9 @@ describe("setup from flags", () => {
     const args = ["--council", "--agents", "ada,bo", "--objective", QUESTION, "--port", port];
 
     const preview = ok(huddle(dir, args));
-    assert.match(preview.stdout, /Council r1 · .*My Notes/);
+    assert.match(preview.stdout, /^Council r1\n\nProject +.*My Notes\n/);
     assert.match(preview.stdout, /Initialize a repository on main and make an empty first commit/);
-    assert.match(preview.stdout, new RegExp("Create branch my-notes-ada and worktree " + path.join(parent, "worktree", "My Notes", "ada")));
+    assert.match(preview.stdout, new RegExp("Worktrees +" + path.join(parent, "worktree", "My Notes") + "/\n[\\s\\S]*\n  ada +.* ada/ +branch my-notes-ada\n[\\s\\S]*Create worktrees and new branches for ada, bo\\."));
     assert.match(preview.stdout, /\.git\/info\/exclude/);
     assert.match(preview.stdout, new RegExp("Start a Board on http://127\\.0\\.0\\.1:" + port + "/"));
     assert.match(preview.stdout, /Runs on Node v\d+/);
@@ -133,9 +133,9 @@ describe("setup from flags", () => {
     const dir = folder();
     fs.writeFileSync(path.join(dir, "brief.md"), "# Sync engine choice\n\nCompare CRDTs with a server log.\n");
     const preview = ok(await council(dir, ["--plan", "brief.md"]));
-    assert.match(preview.stdout, /Question: Sync engine choice/);
+    assert.match(preview.stdout, /Question +Sync engine choice/);
     assert.match(preview.stdout, /1 file here is not committed and will not be in them: brief\.md/);
-    assert.match(preview.stdout, /A copy of .*My Notes\/brief\.md as the round brief/);
+    assert.match(preview.stdout, /Share a copy of .*My Notes\/brief\.md as the approved round brief/);
     ok(await council(dir, ["--plan", "brief.md", "--confirm"]));
     const cfg = round(dir, "council", "r1");
     assert.equal(fs.readFileSync(path.join(cfg.dir, "brief.md"), "utf8"), fs.readFileSync(path.join(dir, "brief.md"), "utf8"));
@@ -177,10 +177,10 @@ describe("setup from flags", () => {
     // From the subfolder, with a path as a shell user would type it. The project is still the whole repository.
     const args = ["--council", "--agents", "ada,bo", "--plan", "./brief.md", "--worktrees-dir", "../../wt", "--port", String(await freePort())];
     const preview = ok(huddle(sub, args)).stdout;
-    assert.match(preview, new RegExp(`^Council r1 · ${dir}\n`));
-    assert.match(preview, new RegExp(`A copy of ${path.join(sub, "brief.md")} as the round brief`));
-    assert.match(preview, /Question: Which cache should the sub app use\?/);
-    assert.match(preview, new RegExp(`Create branch my-notes-ada and worktree ${path.join(path.dirname(dir), "wt", "ada")}`));
+    assert.match(preview, new RegExp(`^Council r1\n\nProject +${dir}\n`));
+    assert.match(preview, new RegExp(`a copy of ${path.join(sub, "brief.md")} as the approved round brief`));
+    assert.match(preview, /Question +Which cache should the sub app use\?/);
+    assert.match(preview, new RegExp(`Worktrees +${path.join(path.dirname(dir), "wt")}/\n[\\s\\S]*ada/ +branch my-notes-ada`));
     // The same relative path from the top of the repository names a file that is not there.
     const top = huddle(dir, args);
     assert.equal(top.status, 1);
@@ -208,7 +208,7 @@ describe("setup from flags", () => {
     const before = git(dir, "status", "--short");
 
     const preview = ok(await council(dir, ["--objective", QUESTION]));
-    assert.match(preview.stdout, new RegExp("No commit is made\\. Worktrees start at main @ " + head.slice(0, 10)));
+    assert.match(preview.stdout, new RegExp("Make no commit\\. Worktrees start at main @ " + head.slice(0, 10)));
     assert.match(preview.stdout, /2 changed files here are not committed and will not be in the worktrees: app\.js, notes file\.md\./);
     assert.match(preview.stdout, /1 untracked file will not be in the worktrees: idée\.txt\./);
     ok(await council(dir, ["--objective", QUESTION, "--confirm"]));

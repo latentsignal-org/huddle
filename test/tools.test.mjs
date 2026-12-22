@@ -3,7 +3,8 @@ import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fixture } from "./fixture.mjs";
-import { assignmentsFor, discover, discoveryLine, display, preferences, projectBase, savePreferences, suggestedTeam } from "../lib/tools.mjs";
+import { homePath, showDiscovery } from "../lib/interactive.mjs";
+import { assignmentsFor, discover, discoveryRows, display, preferences, projectBase, savePreferences, suggestedTeam } from "../lib/tools.mjs";
 
 test("discovery skips broken, inaccessible and non-file candidates and never spawns a tool", async (t) => {
   const f = await fixture({ prepare: false });
@@ -21,7 +22,8 @@ test("discovery skips broken, inaccessible and non-file candidates and never spa
   assert.deepEqual(found.map((t) => Boolean(t.file)), [true, true, false, true, true]);
   assert.deepEqual(suggestedTeam(found), ["claude", "codex", "gemini"]);
   assert.deepEqual(suggestedTeam(found, "desktop"), ["agy", "claude", "codex"]);
-  assert.match(discoveryLine(found), /Missing · agy · Desktop · Antigravity/);
+  assert.deepEqual(discoveryRows(found), [["CLI agents", ["Claude Code,", "Codex,", "Gemini CLI,", "Pi"]],
+    ["Not found", ["Antigravity"]], ["Desktop apps", ["Antigravity"]]]);
   assert.equal(display("a\r\u001b\u202e"), "a\\u000d\\u001b\\u202e");
   assert.equal(fs.existsSync(path.join(f.base, "ran")), false);
   const bad = discover({ paths: { codex: path.join(f.bin, "codex") } }, options);
@@ -55,4 +57,34 @@ test("personal defaults require explicit save and do not combine similarly named
   const link = path.join(f.base, "link");
   fs.symlinkSync(f.root, link);
   assert.equal(projectBase(f.root, settings), projectBase(link, settings));
+});
+
+test("the welcome block aligns labels, leaves out empty rows and wraps under its own column", () => {
+  const tools = (file, handler) => discover({}, { search: "", handlers: {} }).map((t) => ({ ...t, file, handler }));
+  const shown = (list, columns, plain = false) => {
+    const out = [];
+    showDiscovery({ plain, info: (text) => out.push(text) }, list, columns, "/work/a project");
+    return out;
+  };
+  assert.deepEqual(shown(tools("/bin/x", null), 80), ["Project     /work/a project\nCLI agents  Claude Code, Codex, Antigravity, Gemini CLI, Pi"]);
+  assert.deepEqual(shown(tools("/bin/x", "/App"), 40)[0].split("\n"), [
+    "Project       /work/a project",
+    "CLI agents    Claude Code, Codex,", "              Antigravity,", "              Gemini CLI, Pi",
+    "Desktop apps  Claude Code, Codex,", "              Antigravity,", "              Gemini CLI, Pi"]);
+  const none = shown(tools(null, null), 200)[0];
+  assert.match(none, /CLI agents  None found\. Install one/);
+  assert.doesNotMatch(none, /Not found|Desktop apps/);
+  assert.deepEqual(shown(tools("/bin/x", null), 40, true), ["Project: /work/a project", "CLI agents: Claude Code, Codex, Antigravity, Gemini CLI, Pi"]);
+  const long = [];
+  showDiscovery({ info: (text) => long.push(text) }, tools("/bin/x", null), 40, "/" + "x".repeat(70));
+  assert.ok(long[0].split("\n").every((line) => line.length <= 35));
+  assert.equal(long[0].split("CLI agents")[0].replace("Project", "").replace(/\s/g, ""), "/" + "x".repeat(70));
+});
+
+test("only paths inside the home folder are shortened", () => {
+  assert.equal(homePath("/no/home/work/app", "/no/home"), "~/work/app");
+  assert.equal(homePath("/no/home", "/no/home"), "~");
+  assert.equal(homePath("/no/home/..app", "/no/home"), "~/..app");
+  assert.equal(homePath("/no/homework", "/no/home"), "/no/homework");
+  assert.equal(homePath("/srv/app", "/"), "/srv/app");
 });

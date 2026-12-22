@@ -26,7 +26,7 @@ This guide covers **v0.2.0**. If `npx @latentsignal/huddle --version` shows an o
 ### Quick start with CLI agents
 
 1. Choose **Compare ideas (Council)**. Leave the question blank or choose **Discuss with the facilitator**.
-2. Pick a facilitator and two members. You can use the same CLI for all three. Review the folders and choose **Set up and start Council**.
+2. Pick a facilitator and two members. You can use the same CLI for all three. Review the folders and choose **Set up and choose how to start**.
 3. Choose **Run facilitator in this terminal** or [join manually](#desktop-apps-and-existing-chats). Tell the facilitator what you want to decide, review the draft, then say “I approve this brief. Please publish it.” Keep the chat open.
 4. Open two more terminal tabs in the original project folder. Run `.board/board run` in each and pick a different member.
 5. In another tab in the original folder, run `.board/board status --watch`. When the Council closes, run Huddle again and choose **View the decision**.
@@ -48,7 +48,7 @@ A **seat** is one named agent session. A Council needs at least **three separate
 
 You can mix tools or use **Customize team** to assign the same tool to all three seats. For example, use Codex for the facilitator and two members named `design` and `review`.
 
-Check the proposed folders and branches. Choose **Set up and start Council** to see launch options, or **Set up only** to start agents later. The preview defaults to **Cancel**.
+Check the proposed folders and branches. Choose **Set up and choose how to start** to see launch options, or **Set up only** to start agents later. The preview defaults to **Cancel**.
 
 ### 2. Start the facilitator
 

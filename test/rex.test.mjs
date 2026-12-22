@@ -126,7 +126,7 @@ test("interactive setup offers native splits from Rex and opens seats only after
   const mac = process.platform === "darwin";
   const result = await f.pty([], { env, cols: 120, steps: [
     { expect: "What would you like to do?", send: "\n" },
-    { expect: "What would you like the Council", send: "Local test\n" },
+    { expect: "What should the Council", send: "Local test\n" },
     { expect: "Continue with this team", send: "\n" },
     { expect: "Set up this project?", send: "1\n" },
     { expect: "Show all launch options", send: "1\n" },

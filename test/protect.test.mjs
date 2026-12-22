@@ -385,23 +385,23 @@ describe("what setup never does", () => {
     // The same words from another folder name another file. The preview says so and shows that file's question.
     const moved = ok(huddle(path.join(dir, "nested"), args)).stdout;
     assert.match(moved, new RegExp(`That run used the brief ${path.join(dir, "brief.md")}\\. This one uses ${path.join(dir, "nested", "brief.md")}\\.`));
-    assert.match(moved, new RegExp(`A copy of ${path.join(dir, "nested", "brief.md")} as the round brief`));
-    assert.match(moved, /Question: Different/);
+    assert.match(moved, new RegExp(`Share a copy of ${path.join(dir, "nested", "brief.md")} as the approved round brief`));
+    assert.match(moved, /Question +Different/);
     assert.doesNotMatch(moved, /Original/);
     // A question given in place of the brief replaces it too.
     const asked = ok(huddle(dir, ["--council", "--agents", "ada,bo", "--objective", QUESTION])).stdout;
-    assert.match(asked, new RegExp("Question: " + QUESTION.replace("?", "\\?")));
-    assert.doesNotMatch(asked, /as the round brief/);
+    assert.match(asked, new RegExp("Question +" + QUESTION.replace("?", "\\?")));
+    assert.doesNotMatch(asked, /a copy of/i);
 
     // Repeated where it was first run, it continues with the original.
     const same = ok(huddle(dir, args)).stdout;
-    assert.match(same, /Question: Original/);
+    assert.match(same, /Question +Original/);
     assert.doesNotMatch(same, /That run used the brief/);
     // The saved brief is read again each time, so an edit made before retrying is what the preview shows and what is copied.
     fs.writeFileSync(path.join(dir, "brief.md"), "# Revised\n");
     for (const retry of [args, ["--council", "--agents", "ada,bo"], ["--council"]]) {
       const shown = ok(huddle(dir, retry)).stdout;
-      assert.match(shown, /Question: Revised/, retry.join(" "));
+      assert.match(shown, /Question +Revised/, retry.join(" "));
       assert.doesNotMatch(shown, /Original/, retry.join(" "));
     }
     fs.writeFileSync(path.join(dir, "brief.md"), "# Original\n");

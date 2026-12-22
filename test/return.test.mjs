@@ -395,16 +395,16 @@ describe("coming back", () => {
     const saved = fs.readFileSync(path.join(dir, ".board", "project.json"), "utf8");
     const preview = ok(launcher(dir, args)).stdout;
     const wt = (seat) => path.join(path.dirname(r1.roots.ada), seat).replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    assert.match(preview, /^Swarm r2 · .*My Notes\n\nCouncil r1 is at the kickoff stage and is not closed\. It stays open, and its participants reach it with \.board\/council\/r1\/board in their folders\.\n/);
+    assert.match(preview, /^Swarm r2\n\nCouncil r1 is at the kickoff stage and is not closed\. It stays open, and its participants reach it with \.board\/council\/r1\/board in their folders\.\n/);
     assert.match(preview, /In the project folder and each worktree below, \.board\/board switches to r2\./);
-    assert.match(preview, new RegExp(`No commit is made\\. The round's baseline is main @ ${baseline.slice(0, 10)}, where this folder is now\\.`));
-    assert.match(preview, new RegExp("Leave worktree " + wt("ada") + " .*for open round r1"));
-    assert.match(preview, new RegExp(`Leave worktree ${wt("bo")} \\(branch my-notes-bo\\) as it is, at ${start.bo.slice(0, 10)}: it has uncommitted changes`));
-    assert.match(preview, new RegExp(`Leave worktree ${wt("cy")} \\(branch my-notes-cy\\) as it is, at ${start.cy.slice(0, 10)}: 1 commit on it is not in the baseline\\. ` +
+    assert.match(preview, new RegExp(`Make no commit\\. The round's baseline is main @ ${baseline.slice(0, 10)}, where this folder is now\\.`));
+    assert.match(preview, new RegExp("Leave worktree ada/ .*for open round r1"));
+    assert.match(preview, new RegExp(`Leave worktree bo/ \\(branch my-notes-bo\\) as it is, at ${start.bo.slice(0, 10)}: it has uncommitted changes`));
+    assert.match(preview, new RegExp(`Leave worktree cy/ \\(branch my-notes-cy\\) as it is, at ${start.cy.slice(0, 10)}: 1 commit on it is not in the baseline\\. ` +
       `To start the round from that work, cancel, merge my-notes-cy into main, and run this again\\.`));
-    assert.match(preview, new RegExp(`Create branch my-notes-dee and worktree ${wt("dee")}`));
+    assert.match(preview, / dee +.* dee\/ +branch my-notes-dee\n[\s\S]*Create a worktree and new branch for dee\./);
     assert.match(preview, /Keep using this project's Board at /);
-    assert.match(preview, /Lead: ada · Workers: bo, cy, dee/);
+    assert.match(preview, / ada \(lead\) /);
     assert.match(preview, /Nothing was changed\. Run the same command with --confirm to open this round\.\n$/);
     assert.equal(fs.readFileSync(path.join(dir, ".board", "project.json"), "utf8"), saved);
     assert.deepEqual(heads(), start);
@@ -426,8 +426,8 @@ describe("coming back", () => {
     await answer("What should the team build?", "Build the sync engine\n");
     await answer("Choose your team", "\n");
     // The lead is suggested and shown, not asked.
+    await answer("ada (lead)");
     await answer("Leave worktree");
-    await answer("Lead: ada · Workers: bo, cy");
     await answer("Open this round?", "\n");
     assert.equal(await asked, null);
     assert.equal(fs.readFileSync(path.join(dir, ".board", "project.json"), "utf8"), saved);

@@ -9,7 +9,7 @@ import { launchFixture, codex } from "./launch-fixture.mjs";
 import { ok, reviewDecision, stop } from "./helpers.mjs";
 
 const enter = (expect, send = "\n") => ({ expect, send });
-const steps = [enter("What would you like to do?"), enter("What would you like the Council to help you decide?"),
+const steps = [enter("What would you like to do?"), enter("What should the Council help you decide?"),
   enter("Continue with this team"), enter("Set up this project?", "1\n")];
 const trio = { claude: "argv", codex: "argv", gemini: "argv" };
 const rich = { TERM: "xterm-256color", NO_COLOR: "1", ACCESSIBLE: "0" };
@@ -19,7 +19,7 @@ test("blank first run without a global command hands off once, then home follows
   const f = await launchFixture(t, { prepare: false, cli: trio });
   const first = await f.pty([], { steps: [...steps, enter("Run facilitator in this terminal")] });
   assert.equal(first.exit, 0, first.output);
-  assert.match(first.output, /CLI found · claude, codex, gemini/);
+  assert.match(first.output, /CLI agents: Claude Code, Codex, Gemini CLI/);
   assert.match(first.output, /After you approve the brief, open 2 more tabs/);
   assert.match(first.output, /\.board\/board run in each tab/);
   assert.match(first.output, /npx @latentsignal\/huddle · Return home/);
@@ -34,7 +34,7 @@ test("blank first run without a global command hands off once, then home follows
   b(f.root, "check");
   const after = await f.pty([], { env: rich, steps: [enter("Return to the facilitator chat", "\x1b")] });
   assert.equal(after.exit, 0, after.output);
-  assert.doesNotMatch(after.output, /CLI found/);
+  assert.doesNotMatch(after.output, /CLI agents/);
   assert.equal(f.starts().length, 1);
   ok(f.raw(f.root, ["brief", "-"], { input: "# Approve this revised design\n" }));
   const ready = status(f);
@@ -87,7 +87,7 @@ test("blank first run without a global command hands off once, then home follows
   assert.match(closed.output, /Dissent recorded\. Reopen after a pilot/);
   assert.doesNotMatch(closed.output, /Choose one CLI|Run .* in this terminal|disconnected|recover the session|No check-in/);
   assert.equal(f.starts().length, 3);
-  assert.doesNotMatch(ok(f.cli([])).stdout, /What would you like to do|CLI found/);
+  assert.doesNotMatch(ok(f.cli([])).stdout, /What would you like to do|CLI agents/);
 });
 
 test("rich setup starts just the explicit facilitator, and setup-only or canceled handoff leaves a usable round", async (t) => {
@@ -95,14 +95,14 @@ test("rich setup starts just the explicit facilitator, and setup-only or cancele
   fs.symlinkSync(f.huddle, path.join(f.bin, "huddle"));
   const enterKey = (text) => enter(text, "\r");
   const result = await f.pty([], { env: rich, cols: 118, steps: [
-    enterKey("What would you like to do?"), enterKey("What would you like the Council"), enterKey("Choose your team"),
-    enter("Set up this project?", "\x1b[B"), enterKey("● Set up and start Council"), enterKey("Run facilitator in this terminal"),
+    enterKey("What would you like to do?"), enterKey("What should the Council"), enterKey("Choose your team"),
+    enter("Set up this project?", "\x1b[B"), enterKey("● Set up and choose how to start"), enterKey("Run facilitator in this terminal"),
   ] });
   assert.equal(result.exit, 0, result.output);
   assert.match(result.output, /Run huddle run in each tab/);
   assert.equal(result.terminal_restored, true);
   assert.equal(f.starts().length, 1);
-  const next = await f.pty(["new"], { local: true, steps: [enter("What would you like to do?"), enter("What would you like the Council"),
+  const next = await f.pty(["new"], { local: true, steps: [enter("What would you like to do?"), enter("What should the Council"),
     enter("Continue with this team"), enter("Open this round?", "1\n"), enter("Finish setup", "3\n")] });
   assert.equal(next.exit, 0, next.output);
   assert.match(next.output, /Return with huddle/);

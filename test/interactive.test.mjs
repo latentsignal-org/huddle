@@ -65,14 +65,14 @@ describe("setup as a conversation", () => {
     let t = terminal();
     let run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "\n");
-    await t.say("What would you like the Council to help you decide?", QUESTION + "\n");
+    await t.say("What should the Council help you decide?", QUESTION + "\n");
     await t.say("Continue with this team", "\n");
     await t.say("Set up this project?", "\n");
     assert.equal(await run, null);
     assert.match(t.text, /^Welcome to Huddle\. Coordinate a team of coding agents\.\n/);
     assert.match(t.text, /  1\. Compare ideas \(Council\): independent answers, then peer review\n  2\. Build together \(Swarm\): a lead assigns tasks to workers\n/);
-    assert.match(t.text, /Council r1 · .*My Notes\n/);
-    assert.match(t.text, /  1\. Set up and start Council\n  2\. Set up only\n  3\. Edit choices\n  4\. Cancel\nEnter a number \[4\]: /);
+    assert.match(t.text, /Council r1\n\nProject: .*My Notes\nWorktrees: .*worktree\/My Notes\/\nQuestion: How should we/);
+    assert.match(t.text, /  1\. Set up and choose how to start\n  2\. Set up only\n  3\. Edit choices\n  4\. Cancel\nEnter a number \[4\]: /);
     assert.match(t.text, /Canceled\. Nothing was changed\.\n$/);
     assert.equal(t.raw, t.text, "no color, art or cursor movement");
     assert.doesNotMatch(t.text, /o_o/);
@@ -98,15 +98,15 @@ describe("setup as a conversation", () => {
     const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "1\n");
     // A wrong path is corrected in place; the mode chosen above is kept.
-    await t.say("What would you like the Council to help you decide?", "./nope.md\n");
+    await t.say("What should the Council help you decide?", "./nope.md\n");
     await t.say(`There is no file at ${path.join(dir, "nope.md")}. Correct the path, or type the question instead.`, `'${brief}'\n`);
     await t.say("Choose your team", "2\n");
-    await t.say("Members [", "ada\n");
+    await t.say("Members (besides the facilitator) [", "ada\n");
     await t.say("A Council needs at least two members", "ada, talk\n");
     await t.say('"talk" is reserved for the session itself', "ada, bo\n");
-    await t.say("Change a tool or interface", "\n");
+    await t.say("Anything else to change?", "\n");
     // The preview shows the pasted path in full.
-    await t.see(`A copy of ${brief} as the round brief`);
+    await t.see(`Share a copy of ${brief} as the approved round brief`);
     await t.say("Enter a number [4]: ", "3\n");
     // Edit choices asks again with the current answers as defaults, and offers the suggested values too.
     await t.say("Enter a number [1]: ", "\n");
@@ -116,7 +116,7 @@ describe("setup as a conversation", () => {
     await t.say('"Kick Off" is not a usable round name', "kickoff\n");
     await t.say("Board port [", "\n");
     await t.say("Folder for worktrees [", "\n");
-    await t.see("Council kickoff · ");
+    await t.see("Council kickoff\n");
     await t.say("Enter a number [4]: ", "2\n");
     const result = await run;
     assert.match(result.block, /^Council kickoff ready · waiting for participants/);
@@ -135,29 +135,30 @@ describe("setup as a conversation", () => {
     const run = interactive(locate(dir), { input: t.input, output: t.output, plain: true }, { suggest });
     await t.say("Enter a number [1]: ", "2\n");
     await t.say("  1. Use plan.md\n  2. Type a goal, or another file's path\nEnter a number [1]: ", "2\n");
-    await t.say("leave empty to decide with the lead", "\n");
+    await t.say("Press Enter to decide with the lead.", "\n");
     await t.say("Choose your team", "2\n");
     await t.say("Team [", "ada bo cy\n");
     await t.say("Who leads?", "\n");
-    await t.say("Change a tool or interface", "\n");
+    await t.say("Anything else to change?", "\n");
     // Four answers reach the preview. The first name leads, and the preview says so.
     await t.see("Goal: open; the lead asks you in its chat");
-    await t.see("Lead: ada · Workers: bo, cy");
+    await t.see("  ada (lead) · ");
     // Edit choices is where another lead is chosen.
     await t.say("Enter a number [4]: ", "3\n");
     await t.say("Enter a number [2]: ", "\n");
     await t.say("  1. Use plan.md\n  2. Type a goal, or another file's path\nEnter a number [1]: ", "2\n");
-    await t.say("leave empty to decide with the lead", "\n");
+    await t.say("Press Enter to decide with the lead.", "\n");
     await t.say("Choose your team", "2\n");
     await t.say("Team [ada, bo, cy]", "\n");
     await t.say("Who leads?\n  1. ada\n  2. bo\n  3. cy\nEnter a number [1]: ", "2\n");
-    await t.say("Change a tool or interface", "\n");
+    await t.say("Anything else to change?", "\n");
     await t.say("Round ID [r1]: ", "\n");
     await t.say("Board port [", "\n");
     await t.say("Folder for worktrees [", "\n");
-    await t.see("Lead: bo · Workers: ada, cy");
+    await t.see("  bo (lead) · ");
     await t.say("Enter a number [4]: ", "2\n");
     const result = await run;
+    assert.match(t.text, /Decide with the lead\n/);
     assert.match(result.block, /^Swarm r1 ready/);
     assert.equal(round(dir, "swarm", "r1").lead, "bo");
   });
@@ -181,7 +182,7 @@ describe("setup as a conversation", () => {
     const wide = terminal({ raw: true, columns: 80 });
     let run = interactive(locate(dir), { input: wide.input, output: wide.output, plain: false });
     await wide.say("What would you like to do?", KEY.enter);
-    await wide.say("What would you like the Council to help you decide?", "Hw");
+    await wide.say("What should the Council help you decide?", "Hw");
     await wide.say("Hw", "\x7fow?" + KEY.enter);
     await wide.say("Choose your team", KEY.enter);
     await wide.say("Set up this project?", KEY.enter);
@@ -190,8 +191,8 @@ describe("setup as a conversation", () => {
     assert.match(wide.text, /● Compare ideas \(Council\) \(independent answers, then peer review\)\n│  ○ Build together \(Swarm\)\n│  ○ Cancel\n│  ↑\/↓ to navigate • Enter: confirm/);
     assert.match(wide.text, /Continue with this team/);
     assert.match(wide.text, /◇  What would you like to do\?\n│  Compare ideas \(Council\)\n/, "a finished answer collapses to one line");
-    assert.match(wide.text, /◇  What would you like the Council[\s\S]*?│  How\?\n/);
-    assert.match(wide.text, /○ Set up and start Council\n│  ○ Set up only\n│  ○ Edit choices\n│  ● Cancel\n/);
+    assert.match(wide.text, /◇  What should the Council[\s\S]*?│  How\?\n/);
+    assert.match(wide.text, /○ Set up and choose how to start\n│  ○ Set up only\n│  ○ Edit choices\n│  ● Cancel\n/);
     assert.match(wide.text, /Canceled\. Nothing was changed\./);
     assert.equal(wide.raw.lastIndexOf("\x1b[?25h") > wide.raw.lastIndexOf("\x1b[?25l"), true, "the cursor is visible again");
     assert.deepEqual(listing(parent), before);
@@ -211,7 +212,7 @@ describe("setup as a conversation", () => {
     const go = terminal({ raw: true });
     run = interactive(locate(dir), { input: go.input, output: go.output, plain: false }, { suggest });
     await go.say("What would you like to do?", KEY.enter);
-    await go.say("What would you like the Council to help you decide?", QUESTION + KEY.enter);
+    await go.say("What should the Council help you decide?", QUESTION + KEY.enter);
     // Moving the cursor changes only styling, so there is nothing to wait for between keys.
     await go.say("Choose your team", KEY.down);
     await go.say("● Customize team", KEY.enter);
@@ -227,7 +228,7 @@ describe("setup as a conversation", () => {
     const third = [...new Set([...team, "claude", "codex", "agy", "gemini", "pi"])][2];
     const suggested = team.includes(third);
     await go.say((suggested ? "◻ " : "◼ ") + third, KEY.enter);
-    await go.say("Change a tool or interface", KEY.enter);
+    await go.say("Anything else to change?", KEY.enter);
     await go.say("Set up this project?", KEY.up);
     await go.say("Edit choices", KEY.up);
     await go.say("● Set up only", KEY.enter);
@@ -299,7 +300,7 @@ describe("setup as a conversation", () => {
 
       const run = pty({ argv, cwd: dir, cols: 80, unset, env: { TERM: "xterm-256color" }, steps: [
         { expect: "What would you like to do?", send: KEY.enter },
-        { expect: "What would you like the Council to help you decide?", send: "Über" },
+        { expect: "What should the Council help you decide?", send: "Über" },
         // The window shrinks to 40 columns in the middle of the answer.
         { expect: "Über", resize: 40, send: "\x15" + brief + KEY.enter },
         { expect: "Choose your team", send: KEY.enter },
@@ -309,7 +310,7 @@ describe("setup as a conversation", () => {
       const text = stripVTControlCharacters(run.output);
       assert.match(text, /\[o_o\] \[\^_\^\] \[o_o\]   Welcome to Huddle/);
       assert.match(run.output, /\x1b\[36m/, "the accent color is used in a color terminal");
-      assert.ok(text.replace(/[\s│]/g, "").includes(`Acopyof${brief}astheroundbrief`.replace(/\s/g, "")), "the pasted path reaches the preview in full");
+      assert.ok(text.replace(/[\s│]/g, "").includes(`acopyof${brief}astheapprovedroundbrief`.replace(/\s/g, "")), "the pasted path reaches the preview in full");
       assert.match(text, /Canceled\. Nothing was changed\./);
       assert.equal(run.exit, 0);
       assert.equal(run.terminal_restored, true, "terminal input modes are restored");
@@ -325,7 +326,7 @@ describe("setup as a conversation", () => {
 
       const plain = pty({ argv, cwd: dir, cols: 80, unset, env: { TERM: "xterm-256color", ACCESSIBLE: "1" }, steps: [
         { expect: "Enter a number [1]: ", send: "1\n" },
-        { expect: "What would you like the Council to help you decide?", send: QUESTION + "\n" },
+        { expect: "What should the Council help you decide?", send: QUESTION + "\n" },
         { expect: "Choose your team", send: "\n" },
         { expect: "Enter a number [4]: ", send: "\x04" },
       ] });

@@ -41,7 +41,7 @@ export function noGlobal({ base, bin, env, boards, caches }) {
   const project = path.join(cwd, ".board/project.json");
   try {
     const setup = pty(npx, [
-      enter("What would you like to do?"), enter("What would you like the Council to help you decide?"),
+      enter("What would you like to do?"), enter("What should the Council help you decide?"),
       enter("Continue with this team"), enter("Set up this project?", "1\n"), enter("Run facilitator in this terminal"),
     ]);
     assert.match(setup, /\.board\/board run in each tab/);
