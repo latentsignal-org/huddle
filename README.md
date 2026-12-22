@@ -9,7 +9,7 @@ Huddle brings coding agents together to **make a decision** or **build a feature
 
 **[Watch the Huddle demo on YouTube](https://youtu.be/Irdj-YwshTM)** to see Claude, Codex and Gemini work together in separate Git worktrees.
 
-[![Watch Multi-Agent Coding with Claude, Codex and Gemini Using Git Worktrees on YouTube](https://i.ytimg.com/vi/Irdj-YwshTM/hqdefault.jpg)](https://youtu.be/Irdj-YwshTM)
+[![Watch Multi-Agent Coding with Claude, Codex and Gemini Using Git Worktrees on YouTube](https://img.youtube.com/vi/Irdj-YwshTM/maxresdefault.jpg)](https://youtu.be/Irdj-YwshTM)
 
 ## Get started
 
