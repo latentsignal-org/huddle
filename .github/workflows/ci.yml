@@ -13,6 +13,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     container:
       image: node:22.18.0-bookworm
       options: --init
@@ -28,7 +32,6 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends tmux
           tmux -V
-          npm install --global --ignore-scripts pnpm@10.33.2
       - run: npm ci --ignore-scripts
       - name: Prepare the v0.1.0 upgrade fixture
         run: |
@@ -39,7 +42,24 @@ jobs:
           tar -xf "$RUNNER_TEMP/legacy.tar" -C "$kit"
           npm ci --prefix "$kit" --ignore-scripts
           echo "HUDDLE_LEGACY_KIT=$kit" >> "$GITHUB_ENV"
-      - run: npm test
+      - run: node --test --test-concurrency=3 --test-shard=${{ matrix.shard }}/3 test/*.test.mjs
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: node:22.18.0-bookworm
+      options: --init
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up test tools
+        run: |
+          git config --global user.name "Huddle CI"
+          git config --global user.email "ci@example.invalid"
+          npm install --global --ignore-scripts pnpm@10.33.2
+      - run: npm ci --ignore-scripts
       - run: node test/readiness.mjs
       - run: npm pack --dry-run --ignore-scripts
       - name: Test the packed CLI against a temporary local registry
@@ -48,6 +68,10 @@ jobs:
   macos:
     runs-on: macos-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,4 +86,4 @@ jobs:
           command -v tmux || brew install tmux
           tmux -V
       - run: npm ci --ignore-scripts
-      - run: npm test
+      - run: node --test --test-concurrency=3 --test-shard=${{ matrix.shard }}/3 test/*.test.mjs

@@ -8,6 +8,8 @@ import { writeJson } from "../lib/project.mjs";
 import { fixture, watchProcess } from "./fixture.mjs";
 import { git, KIT, ok } from "./helpers.mjs";
 import { readJoin } from "../lib/round.mjs";
+import { sessions } from "../lib/council.mjs";
+import { checkSeat, checkSeats } from "../lib/verify.mjs";
 
 test("check distinguishes a recipe from verified wake and leaves the observer read-only", async (t) => {
   const f = await fixture({ mode: "swarm" });
@@ -188,4 +190,19 @@ test("a member must be able to create the shared lock before check records a joi
   assert.equal(f.board(roots.ada, "check").seat, "ada");
   assert.ok(readJoin(home).joinedAt);
   assert.equal(fs.readdirSync(dir).some((name) => name.startsWith("_probe-")), false);
+});
+
+test("setup's parallel seat checks answer in order and report the first bad seat without a join", async (t) => {
+  const f = await fixture();
+  const home = process.env.HOME;
+  process.env.HOME = f.home;
+  t.after(() => { process.env.HOME = home; f.cleanup(); });
+  const all = sessions(f.round);
+  const seen = await checkSeats(all, f.round, 2);
+  assert.deepEqual(seen.map((s) => s.seat), ["facilitator", "ada", "bo"]);
+  assert.deepEqual(seen, all.map((session) => checkSeat(session, f.round)));
+  assert.ok(f.board(f.root, "status", "--json").seats.every((s) => !s.joinedAt));
+  // Both members now fail inside their launchers, after the saved files were verified.
+  for (const seat of ["ada", "bo"]) f.command(f.round.roots[seat], "git", ["checkout", "-q", "-b", "elsewhere-" + seat]);
+  await assert.rejects(checkSeats(all, f.round), /ada.*check failed: Cannot verify ada in r1/);
 });

@@ -139,12 +139,21 @@ Use Node.js 22.18.0 or newer, Git with a test identity, Python 3 for pseudo-term
 
 ```bash
 npm ci --ignore-scripts
+npm run test:quick
 npm test
 npm run test:delivery
 npm pack --dry-run --ignore-scripts
 ```
 
-Tests create disposable projects and Board servers on loopback. The delivery check packs with npm, serves a temporary local registry, exercises npx, pnpx and global installation, then removes runner caches and tests the staged runtime. The [CI workflow](../../.github/workflows/ci.yml) tests Linux and macOS at the minimum Node version. Linux also checks upgrades from v0.1.0, live task readiness and package delivery.
+Tests create disposable projects and Board servers on loopback. The delivery check packs with npm, serves a temporary local registry, exercises npx, pnpx and global installation, then removes runner caches and tests the staged runtime. The [CI workflow](../../.github/workflows/ci.yml) tests Linux and macOS at the minimum Node version. Each splits the suite into three shards. The Linux shards also check upgrades from v0.1.0, and a separate `package` job covers live task readiness and package delivery.
+
+| When | Run |
+| --- | --- |
+| Every change | `npm run test:quick`. It covers Git, state, runtime, tools and submission rules without starting a Board. |
+| Before a commit | The quick tests and `node --test` with the files for the area you changed. |
+| Before a merge | `npm test`. CI runs it on Linux and macOS, with readiness and delivery on Linux. |
+| Before a release | CI, which the publish workflow runs first, and the [live Rex smoke test](#live-rex-smoke-test). |
+| After listener changes | The six-hour soak test below. |
 
 - Set `HUDDLE_OLD_NODE` to an unsupported Node executable and `HUDDLE_LEGACY_KIT` to a prepared v0.1.0 source tree to exercise compatibility. `HUDDLE_NODE_MIN_BIN` adds the minimum-version delivery run.
 - For separate local checks, run `node test/latency.mjs [kit-directory]` for a 20-post sample or `node test/readiness.mjs` for dependencies, restart and claim expiry. The opt-in `node test/soak.mjs` runs for six hours and restarts a disposable Board halfway through.

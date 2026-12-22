@@ -29,6 +29,7 @@
   ],
   "scripts": {
     "test": "node --test --test-concurrency=3 test/*.test.mjs",
+    "test:quick": "node --test test/council.test.mjs test/delivery-state.test.mjs test/git.test.mjs test/ownership.test.mjs test/runtime.test.mjs test/state.test.mjs test/submissions.test.mjs test/tools.test.mjs",
     "test:delivery": "node test/delivery/run.mjs",
     "notices": "node scripts/notices.mjs"
   },
