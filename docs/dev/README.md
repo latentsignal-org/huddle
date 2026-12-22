@@ -7,6 +7,7 @@ Huddle coordinates local Git checkouts through [Vercel Board](https://www.npmjs.
 | Entry | Path through the code |
 | --- | --- |
 | `huddle`, setup flags and `new` | `bin/huddle.mjs` → `lib/cli.mjs` → `lib/flow.mjs`. Flags, Clack and plain prompts feed the same read-only `plan()` and confirmed `apply()` in `lib/setup.mjs`. |
+| `Set up and start … agents in Rex` or `tmux` | `lib/interactive.mjs` → `lib/flow.mjs` → `lib/team-launch.mjs`. Offered only at the interactive preview. |
 | Home and configuration | `lib/home.mjs` offers actions from current status. `lib/interactive.mjs` and `lib/team-ui.mjs` handle choices. Only an explicit save in `lib/preferences.mjs` writes personal defaults. |
 | `run [seat]`, `launch` | `lib/launch-plan.mjs` builds the read-only team manifest. `lib/run.mjs` owns the current terminal. `lib/review.mjs` reviews selections. `lib/dispatch.mjs` rechecks the assignment, executable, checkout and launch state before a start. |
 | `status`, `resume` | `lib/status.mjs` and `lib/activity.mjs` read local and Board state. `lib/resume.mjs` restores runtimes, reconnects the Board and repairs launchers. |
@@ -20,9 +21,15 @@ Huddle coordinates local Git checkouts through [Vercel Board](https://www.npmjs.
 
 The current terminal works without a terminal adapter. `lib/tmux.mjs` supports reviewed windows and splits inside the caller’s tmux session. On macOS, `lib/rex.mjs` takes precedence inside a Rex pane unless manual layout or another terminal is selected. Both adapters use `lib/terminal-child.mjs` to verify the working directory and start the reviewed argument vector. Other terminals use one `run` per tab. Huddle does not manage the lifetime of the agent’s chat or reconnect panes.
 
+### Launching from the setup preview
+
+Inside Rex or tmux, the setup preview can offer one choice that sets up the project and opens the team. The preview names each agent, tool and folder, any manual steps and the cost, so this choice is the review. No flag, preference or saved file can select it, and Cancel stays the default. A saved `manual` layout hides it. tmux is verified before the offer. Rex is only detected from `REX_BLOCK`, and the server is first contacted after setup.
+
+`lib/team-launch.mjs` compares the round and assignments with the approved ones, then uses `executeReview` and `dispatch` with their usual checks. All selected seats start at once, because members may join early and listen during kickoff. If the terminal cannot be verified, nothing starts and the usual start menu follows. An unconfirmed Rex pane stops the remaining launches. When every seat joins by itself, the original terminal switches to the `status --watch` view. Otherwise it keeps the manual steps on screen.
+
 ### Native Rex launches
 
-See the [Rex walkthrough](../../README.md#start-several-agents-in-rex) for the user flow. The menu hint reads `REX_BLOCK` without contacting Rex. Only an interactive review probes the local server. The adapter uses the CLI in `/Applications/Rex.app` or the absolute executable path in `HUDDLE_REX_BIN`. It drops inherited server and client overrides and passes `--autostart=false` on every call.
+See the [Rex walkthrough](../../README.md#start-several-agents-in-rex) for the user flow. The menu hint reads `REX_BLOCK` without contacting Rex. Only an interactive review, or the approved launch from the setup preview, probes the local server. The adapter uses the CLI in `/Applications/Rex.app` or the absolute executable path in `HUDDLE_REX_BIN`. It drops inherited server and client overrides and passes `--autostart=false` on every call.
 
 | Review context | Adapter behavior |
 | --- | --- |

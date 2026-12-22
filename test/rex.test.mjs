@@ -4,6 +4,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { launchPlan } from "../lib/launch-plan.mjs";
 import { review } from "../lib/review.mjs";
+import { launchNotes, launchTeam, openCount, teamTerminal } from "../lib/team-launch.mjs";
+import { assignments } from "../lib/launch-state.mjs";
 import { rexAdapter, rexRecord, replacementSplit, rexSplit } from "../lib/rex.mjs";
 import { writeJson } from "../lib/project.mjs";
 import { JOIN, joinInstruction } from "../lib/setup.mjs";
@@ -128,7 +130,7 @@ test("interactive setup offers native splits from Rex and opens seats only after
     { expect: "What would you like to do?", send: "\n" },
     { expect: "What should the Council", send: "Local test\n" },
     { expect: "Continue with this team", send: "\n" },
-    { expect: "Set up this project?", send: "1\n" },
+    { expect: "Set up this project?", send: mac ? "2\n" : "1\n" },
     { expect: "Show all launch options", send: "1\n" },
     { expect: mac ? "Open selected agents now" : "Show individual commands", send: mac ? "1\n" : "2\n" },
   ] });
@@ -141,6 +143,65 @@ test("interactive setup offers native splits from Rex and opens seats only after
     assert.equal(fs.existsSync(env.LOG), false);
     assert.equal(f.starts().length, 0);
   }
+});
+
+test("one approval in setup opens the whole team in Rex and follows it live", { skip: process.platform !== "darwin" }, async (t) => {
+  const f = await launchFixture(t, { prepare: false, cli: { claude: "argv", codex: "argv", gemini: "argv" } });
+  for (const name of ["claude", "codex", "gemini"]) f.fake(name, agent);
+  const env = { REX_BLOCK: block(99), HUDDLE_REX_BIN: f.fake("fake rex", fakeRex),
+    LOG: path.join(f.home, "rex.jsonl"), PTY: path.join(KIT, "test/pty-run.py") };
+  const steps = (last) => [{ expect: "What would you like to do?", send: "\n" }, { expect: "What should the Council", send: "\n" },
+    { expect: "Continue with this team", send: "\n" }, { expect: "Enter a number [5]: ", ...last }];
+  const canceled = await f.pty([], { env, cols: 120, steps: steps({ send: "\n" }) });
+  assert.match(canceled.output, /1\. Set up and start all 3 agents in Rex\r?\n  2\. Set up and choose how to start/);
+  assert.match(canceled.output, /If you start agents in Rex\r?\n  • Starting an agent may use paid credits/);
+  assert.match(canceled.output, /Nothing was changed/);
+  assert.equal(fs.existsSync(env.LOG), false, "the preview never contacts Rex");
+  assert.equal(fs.existsSync(path.join(f.root, ".board")), false);
+  const result = await f.pty([], { env, cols: 120, steps: [...steps({ send: "1\n" }), { expect: "Next: ", send: "\x03" }] });
+  assert.equal(result.exit, 0, result.output);
+  assert.match(result.output, /opening facilitator, codex, gemini in Rex/);
+  assert.match(result.output, /Watching · /);
+  assert.doesNotMatch(result.output, /How would you like to/);
+  assert.deepEqual(f.starts().map((a) => a.seat), ["facilitator", "codex", "gemini"]);
+});
+
+test("the team launch keeps manual steps visible, falls back before any start and stops on an unconfirmed pane", async (t) => {
+  const { f, env, ui, shown, rexOptions, agents } = await team(t, "swarm");
+  const watched = [];
+  const planOptions = { discovery: { search: f.bin, handlers: {} } };
+  const go = (more = {}) => launchTeam({ cfg: f.round, assignments: assignments(f.round), open: "Rex", ...more }, null,
+    { ui, planOptions, rexOptions, watch: (primary) => watched.push(primary) });
+  env.REX_BLOCK = block(99);
+  env.FAIL = "offline";
+  assert.equal(await go(), false);
+  assert.match(shown.join("\n"), /Cannot verify a running local Rex.*No agent was started/);
+  delete env.FAIL;
+  assert.equal(await go({ assignments: {} }), false);
+  assert.match(shown.join("\n"), /The team changed after setup/);
+  assert.equal(fs.existsSync(env.HUDDLE_TEST_LOG), false);
+  assert.equal(await go(), true);
+  assert.deepEqual(agents().map((a) => a.seat), ["claude", "agy", "gemini"]);
+  assert.match(shown.join("\n"), /Paste once[\s\S]*gemini\n  Use the swarm-board skill/);
+  assert.deepEqual(watched, [], "the live view would hide the paste step");
+  const other = await team(t);
+  Object.assign(other.env, { REX_BLOCK: block(99), FAIL: "split" });
+  await assert.rejects(launchTeam({ cfg: other.f.round, assignments: assignments(other.f.round), open: "Rex" }, null,
+    { ui: other.ui, planOptions: { discovery: { search: other.f.bin, handlers: {} } }, rexOptions: other.rexOptions, watch() { assert.fail("no live view"); } }), /Stopped the remaining/);
+  assert.equal(other.agents().length, 1);
+});
+
+test("setup offers a team launch only for agents this terminal can open", () => {
+  const cli = (tool) => ({ tool, interface: "cli" });
+  const tools = ["claude", "codex", "agy", "gemini", "pi"].map((id) => ({ id, file: id === "pi" ? null : "/bin/" + id }));
+  const seats = { a: cli("claude"), b: cli("agy"), c: cli("gemini"), d: cli("pi"), e: { tool: "codex", interface: "desktop" }, f: { tool: null, interface: "manual" } };
+  assert.equal(openCount(seats, tools, "Rex"), 3);
+  assert.equal(openCount(seats, tools, "tmux"), 2);
+  const notes = launchNotes(seats, tools, "tmux").join("\n");
+  assert.match(notes, /paid credits/);
+  assert.match(notes, /c opens, then needs its join instruction/);
+  for (const seat of ["b", "d", "e", "f"]) assert.match(notes, new RegExp(seat + " is not opened"));
+  assert.equal(teamTerminal({ layout: "manual" }), null);
 });
 
 test("native Rex splits fill the first grid and subdivide every pane once per level", () => {

@@ -31,7 +31,7 @@ This guide covers **v0.2.0**. If `npx @latentsignal/huddle --version` shows an o
 4. Open two more terminal tabs in the original project folder. Run `.board/board run` in each and pick a different member.
 5. In another tab in the original folder, run `.board/board status --watch`. When the Council closes, run Huddle again and choose **View the decision**.
 
-**Using Rex on macOS?** Start Huddle in a Rex pane and choose **Show all launch options** after setup. You can [open your team in one tab](#start-several-agents-in-rex) with native splits, without installing tmux.
+**Using Rex on macOS, or tmux?** Start Huddle in a pane there and choose **Set up and start all 3 agents** at the preview. Huddle sets up the project, [opens your team in splits](#start-several-agents-in-rex) and follows their progress in your original tab. You can skip the steps below for opening tabs.
 
 ## Try a Council
 
@@ -48,7 +48,7 @@ A **seat** is one named agent session. A Council needs at least **three separate
 
 You can mix tools or use **Customize team** to assign the same tool to all three seats. For example, use Codex for the facilitator and two members named `design` and `review`.
 
-Check the proposed folders and branches. Choose **Set up and choose how to start** to see launch options, or **Set up only** to start agents later. The preview defaults to **Cancel**.
+Check the proposed folders and branches. Inside Rex or tmux, choose **Set up and start all 3 agents** to open the whole team at once. Otherwise choose **Set up and choose how to start** to see launch options, or **Set up only** to start agents later. The preview defaults to **Cancel**.
 
 ### 2. Start the facilitator
 
@@ -152,7 +152,9 @@ Swarm workers also need to save a private receipt for each claim. The bundled Bo
 
 ### Start several agents in Rex
 
-Open Rex on macOS. If you already set up a Council or Swarm, run this in a Rex pane in the **original project folder**.
+Open Rex on macOS and run Huddle in a pane. The setup preview offers **Set up and start all 3 agents in Rex**, with the number of agents Huddle can open. That one choice sets up the project and opens every listed agent, including Council members, who can join and listen while you agree on the brief. Your original tab then follows progress like `status --watch`. Ctrl+C there stops only the view. If an agent needs a manual step, such as pasting the join instruction into Gemini CLI, Huddle prints the steps instead.
+
+If you already set up a Council or Swarm, run this in a Rex pane in the **original project folder**.
 
 ```bash
 .board/board launch --open
@@ -193,7 +195,7 @@ Huddle’s Rex launcher uses one tab with splits. Omit `--layout` or use `--layo
 
 ### Start several agents in tmux
 
-To review several command-line agents together, run this inside tmux.
+During setup inside tmux, **Set up and start all 3 agents in tmux** opens the team beside your pane. To review the agents of an existing round, run this inside tmux.
 
 ```bash
 .board/board launch --open --terminal tmux --layout splits

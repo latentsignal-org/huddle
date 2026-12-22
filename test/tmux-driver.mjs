@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { launchPlan } from "../lib/launch-plan.mjs";
 import { review } from "../lib/review.mjs";
 import { tmuxAdapter } from "../lib/tmux.mjs";
@@ -40,6 +41,16 @@ try {
     });
     assert.equal(result.status, "requested", result.reason);
   }
+  // One adapter divides its half as a grid and leaves the caller's half alone.
+  const width = (id) => Number(spawnSync(executable("tmux"), ["display-message", "-p", "-t", id, "#{pane_width}"], { encoding: "utf8" }).stdout);
+  const grid = tmuxAdapter();
+  for (let i = 0; i < 3; i++) {
+    const { status, reason } = await grid.open({ cwd: process.cwd(), argv: ["/bin/sleep", "30"], label: "grid" + i,
+      layout: "split", env: { BOARD_PROFILE: "grid", BOARD_URL: "http://127.0.0.1:1" } });
+    assert.equal(status, "requested", reason);
+    if (i === 0) grid.width = width(pane);
+  }
+  assert.equal(width(pane), grid.width);
   save({ ok: true, pane });
 } catch (error) {
   save({ error: error.stack });

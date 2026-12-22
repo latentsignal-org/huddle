@@ -55,7 +55,7 @@ test("isolated tmux creates a window and a split with literal arguments and keep
     assert.doesNotMatch(output, /ExperimentalWarning|process\.execve/);
     assert.ok(panes().some((s) => s.startsWith(pane + "|") && s.endsWith("r1 · " + id)), details());
   }
-  assert.equal(panes().length, 3, details());
+  assert.equal(panes().length, 6, details());
   assert.ok(panes().some((s) => s.startsWith(driver.pane + "|1|1|")), details());
   assert.ok(panes().some((s) => s.startsWith(record("codex").pane + "|0|1|r1 · codex|")), details());
   assert.ok(panes().some((s) => s.startsWith(record("gemini").pane + "|1|0|")), details());
